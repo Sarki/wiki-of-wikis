@@ -91,16 +91,21 @@ test('Ctrl+K focuses the search box', {}, async function (page) {
 test('theme toggle: System → Light → Dark cycle, title explains, survives reload', {}, async function (page) {
   assert.equal(await page.getAttribute('html', 'data-theme'), null, 'system mode sets no attribute');
   assert.ok((await page.getAttribute('#themeBtn', 'title')).includes('Theme: System (click for Light)'));
+  assert.ok(await page.locator('.theme-btn .i-system').isVisible(), 'system icon shown'); // the wiki's icons, not misleading glyphs
   await page.click('#themeBtn');
   assert.equal(await page.getAttribute('html', 'data-theme'), 'light');
+  assert.ok(await page.locator('.theme-btn .i-light').isVisible(), 'light icon shown');
+  assert.ok(!(await page.locator('.theme-btn .i-system').isVisible()), 'system icon hidden');
   await page.click('#themeBtn');
   assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
+  assert.ok(await page.locator('.theme-btn .i-dark').isVisible(), 'dark icon shown');
   const bgDark = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await page.click('#themeBtn'); // dark → system
   assert.equal(await page.getAttribute('html', 'data-theme'), null);
   await page.click('#themeBtn'); // system → light, stored
   await page.reload();
   assert.equal(await page.getAttribute('html', 'data-theme'), 'light', 'stored theme survives reload');
+  assert.ok(await page.locator('.theme-btn .i-light').isVisible(), 'icon follows the stored theme');
   const bgLight = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   assert.notEqual(bgDark, bgLight, 'forced themes actually repaint the page');
 });

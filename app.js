@@ -210,10 +210,10 @@
       if (stored === 'light' || stored === 'dark' || stored === 'system') theme = stored;
     } catch (e) {} // some file:// setups refuse storage: the toggle then lives for this session only
     const themeName = function (t) { return t === 'light' ? tr('themeLight') : t === 'dark' ? tr('themeDark') : tr('themeSystem'); };
-    const applyTheme = function () {
+    const applyTheme = function () { // the button wears the wiki's icon for the current theme [bare-metal-markdown-wiki/app.js:2413 showTheme]
       if (theme === 'system') document.documentElement.removeAttribute('data-theme');
       else document.documentElement.setAttribute('data-theme', theme);
-      el('themeBtn').textContent = theme === 'light' ? '☀' : theme === 'dark' ? '☾' : '◐';
+      el('themeBtn').dataset.theme = theme;
       el('themeBtn').title = tr('themeTitle').replace('%1', themeName(theme)).replace('%2', themeName(nextTheme(theme)));
       el('themeBtn').setAttribute('aria-label', el('themeBtn').title);
     };
