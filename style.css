@@ -50,12 +50,12 @@ h1 { font-size: 1.15rem; margin: 0 0 .75rem; letter-spacing: .02em; }
 .warnlink { background: none; border: none; font: inherit; cursor: pointer; padding: 0 .1rem; }
 main { margin-top: 1.25rem; }
 .hint, .note { color: var(--dim); font-size: .9rem; }
-.group { margin-bottom: 1.25rem; }
+.group { margin-bottom: 1.25rem; --hl: light-dark(hsl(var(--gh) 50% 42%), hsl(var(--gh) 55% 60%)); } /* --hl: the wiki's line color, shared by the header rule and each card's left edge */
 .group h2 {
   font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; color: var(--dim);
   border-bottom: 1px solid var(--line); padding-bottom: .3rem; margin: 0 0 .5rem;
   display: flex; align-items: baseline; gap: .3rem;
-  border-left: 3px solid light-dark(hsl(var(--gh) 50% 40%), hsl(var(--gh) 55% 62%)); padding-left: .5rem;
+  border-left: 3px solid var(--hl); padding-left: .5rem;
 } /* --gh: the wiki's hue (app.js hueOf) — a colored tab per group so wikis stay tellable apart */
 .grouphdr {
   display: flex; align-items: baseline; gap: .35rem; background: none; border: none; padding: 0;
@@ -69,8 +69,9 @@ main { margin-top: 1.25rem; }
 .hit {
   display: block; padding: .45rem .6rem; margin: 0 0 .3rem; text-decoration: none; color: inherit;
   background: var(--card); border: 1px solid var(--line); border-radius: .5rem;
+  border-left: 3px solid var(--hl); /* the wiki's color on every card, so hits stay with their group while scanning */
 }
-.hit:hover { border-color: var(--dim); }
+.hit:hover { border-color: var(--dim); border-left-color: var(--hl); }
 .crumb { display: block; font-weight: 600; }
 .snip { display: block; color: var(--dim); font-size: .85rem; overflow-wrap: anywhere; white-space: pre-line; } /* the match line + its neighbours, one per line */
 mark { background: var(--mark); color: inherit; border-radius: .15rem; padding: 0 .1rem; }

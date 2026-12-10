@@ -394,6 +394,8 @@ test('groups: each wiki gets its own stable hue', { extraWikis: [{ name: 'HueOne
   const hues = await page.evaluate(() => Array.from(document.querySelectorAll('.group')).map(s => s.style.getPropertyValue('--gh')));
   assert.equal(hues.length, 2, 'both groups rendered');
   assert.notEqual(hues[0], hues[1], 'the two wikis are told apart by color');
+  const cardBorders = await page.evaluate(() => Array.from(document.querySelectorAll('.group .hit')).map(h => getComputedStyle(h).borderLeftColor));
+  assert.equal(new Set(cardBorders).size, 2, 'each card\'s left edge wears its wiki\'s color');
 });
 
 // ---------- SITE: name + logo ----------
