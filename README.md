@@ -86,7 +86,9 @@ line — so it parses back with `JSON.parse`.
 
 On the page: substring search (no ranking, no fuzzy — enough at this scale), results grouped by
 wiki with `<mark>` highlighting — each hit shows the matching line **plus the line before and
-after** it (grep-style context) — and running the full page width, chips to toggle wikis, per-wiki
+after** it (grep-style context) — and running the full page width. Each wiki's group wears its
+own color (derived from its name, stable across sessions, light/dark aware) so groups stay
+tellable apart; chips to toggle wikis, per-wiki
 collapse/expand (click a group header) plus **collapse all / expand all** above the results, a
 status modal (ⓘ / the "built at" line / every ⚠) with paths, sources, snapshot ages, and ⌘K /
 Ctrl+K to focus the search. The theme

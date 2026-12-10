@@ -389,6 +389,13 @@ test('i18n: a French browser gets the built-in fr pack with no WIKI_UI at all', 
   await page.keyboard.press('Escape');
 });
 
+test('groups: each wiki gets its own stable hue', { extraWikis: [{ name: 'HueOne' }, { name: 'HueTwo' }] }, async function (page) {
+  await page.fill('#q', 'liveold');
+  const hues = await page.evaluate(() => Array.from(document.querySelectorAll('.group')).map(s => s.style.getPropertyValue('--gh')));
+  assert.equal(hues.length, 2, 'both groups rendered');
+  assert.notEqual(hues[0], hues[1], 'the two wikis are told apart by color');
+});
+
 // ---------- SITE: name + logo ----------
 
 test('SITE: name and logo personalize the page', { site: { name: 'Acme Wikis', logo: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E' } }, async function (page) {

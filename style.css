@@ -55,10 +55,12 @@ main { margin-top: 1.25rem; }
   font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; color: var(--dim);
   border-bottom: 1px solid var(--line); padding-bottom: .3rem; margin: 0 0 .5rem;
   display: flex; align-items: baseline; gap: .3rem;
-}
+  border-left: 3px solid light-dark(hsl(var(--gh) 50% 40%), hsl(var(--gh) 55% 62%)); padding-left: .5rem;
+} /* --gh: the wiki's hue (app.js hueOf) — a colored tab per group so wikis stay tellable apart */
 .grouphdr {
   display: flex; align-items: baseline; gap: .35rem; background: none; border: none; padding: 0;
-  font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer;
+  font: inherit; color: light-dark(hsl(var(--gh) 55% 30%), hsl(var(--gh) 65% 72%)); font-weight: 600;
+  text-transform: inherit; letter-spacing: inherit; cursor: pointer;
 }
 .grouphdr:hover { color: var(--fg); }
 .group.closed h2 { border-bottom: none; margin-bottom: 0; }

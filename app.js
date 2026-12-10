@@ -206,6 +206,11 @@
         + (stale ? ' <span class="warnmark" aria-hidden="true">⚠</span>' : '') + '</button>';
     }).join('');
   }
+  function hueOf(name) { // a stable hue per wiki name, so each group keeps its color across renders (the CSS shades it with light-dark())
+    let h = 0;
+    for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 360;
+    return h;
+  }
   function renderResults() { // substring scan, the way the wiki's doSearch does it — no ranking, no debounce [bare-metal-markdown-wiki/app.js:899]
     const q = el('q').value.trim().toLowerCase();
     const box = el('results');
@@ -221,7 +226,7 @@
       const hits = g.pages.filter(function (p) { return p.haystack.indexOf(q) !== -1; });
       total += hits.length;
       if (!hits.length) return;
-      let html = '<section class="group' + (g.closed ? ' closed' : '') + '" data-i="' + gi + '"><h2>'
+      let html = '<section class="group' + (g.closed ? ' closed' : '') + '" data-i="' + gi + '" style="--gh:' + hueOf(g.meta.name) + '"><h2>'
         + '<button type="button" class="grouphdr" aria-expanded="' + !g.closed + '" title="' + escapeHtml(g.closed ? tr('expandGroup') : tr('collapseGroup')) + '">'
         + '<span aria-hidden="true">' + (g.closed ? '▸' : '▾') + '</span> ' + escapeHtml(g.meta.name) + ' <span class="count">' + hits.length + '</span></button>'
         + (staleOf(g) ? '<button type="button" class="warnlink" title="' + escapeHtml(tr('staleTitle').replace('%1', staleAfterDays)) + '">⚠</button>' : '')
