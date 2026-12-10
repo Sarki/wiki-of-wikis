@@ -35,7 +35,8 @@ function makePage(opts) {
   fs.writeFileSync(path.join(dir, 'wikis.js'), 'window.WIKIS = [\n'
     + entries.map(function (e) { return '  {"name": "' + e[0] + '", "path": ' + JSON.stringify(e[1]) + '}'; }).join(',\n')
     + '\n];\nwindow.SEARCH = ' + JSON.stringify(search) + ';\n'
-    + (opts.site ? 'window.SITE = ' + JSON.stringify(opts.site) + ';\n' : ''));
+    + (opts.site ? 'window.SITE = ' + JSON.stringify(opts.site) + ';\n' : '')
+    + (opts.wikiUi ? 'window.WIKI_UI = ' + JSON.stringify(opts.wikiUi) + ';\n' : ''));
   if (!opts.noData) {
     const r = spawnSync(path.join(ROOT, 'build.sh'), [path.join(dir, 'wikis.js'), path.join(dir, 'search-index.js')], { encoding: 'utf8' });
     assert.equal(r.status, 0, 'fixture build failed: ' + r.stderr);
@@ -363,6 +364,21 @@ test('relative ages follow the system locale, not a fixed English string', { sta
   const body = await page.textContent('#modalBody');
   assert.ok(body.includes('il y a 45 jours'), 'French relative age: ' + body.slice(0, 240));
   assert.ok(!body.includes('45 days ago'), 'no English leak');
+});
+
+// ---------- i18n: WIKI_UI overrides → language pack → en fallback ----------
+
+test('i18n: a pack and overrides translate the interface, en fills the gaps', {
+  wikiUi: { language: 'de', languages: { de: { searchPlaceholder: 'Seiten suchen…', close: 'Schließen' } }, ui: { collapseAll: 'alles einklappen' } },
+}, async function (page) {
+  assert.equal(await page.getAttribute('#q', 'placeholder'), 'Seiten suchen…', 'the pack for the configured language wins');
+  await page.click('#statusBtn');
+  assert.equal(await page.textContent('#modalClose'), 'Schließen', 'the pack translates the close button');
+  assert.ok((await page.textContent('#modalBody')).includes('Search index built'), 'untranslated keys fall back to en');
+  await page.keyboard.press('Escape');
+  await page.fill('#q', 'page');
+  assert.ok((await page.textContent('.resultstools')).includes('alles einklappen'), 'ui overrides win over everything');
+  assert.equal(await page.getAttribute('#chips', 'aria-label'), 'Wikis', 'a key with no de entry falls back to en');
 });
 
 // ---------- SITE: name + logo ----------

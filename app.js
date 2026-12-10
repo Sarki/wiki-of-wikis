@@ -67,6 +67,7 @@
     return {
       en: {
         searchPlaceholder: 'Search pages…',
+        chipsLabel: 'Wikis',
         hintEmpty: 'Type to search %1 pages across %2 wikis.',
         noResults: '— no results —',
         matchesNote: 'showing %1 of %2 matches',
@@ -376,6 +377,7 @@
     el('brand').textContent = siteName;
     if (typeof site.logo === 'string' && site.logo) { el('brandLogo').src = site.logo; el('brandLogo').hidden = false; } // an image next to index.html, any URL, or a data: URI — same semantics as the wiki's favicon
     el('q').placeholder = tr('searchPlaceholder');
+    el('chips').setAttribute('aria-label', tr('chipsLabel'));
     el('statusBtn').title = tr('statusTitle');
     el('statusBtn').setAttribute('aria-label', tr('statusTitle'));
     el('modalTitle').textContent = tr('statusTitle');

@@ -53,8 +53,12 @@ window.SITE = {
 ```
 
 **Interface language** — optional `window.WIKI_UI` in `wikis.js`, same pattern as the wiki's
-`config.js`: `{ language: 'fr', ui: { key: 'override' }, languages: { fr: {…} } }`. Built-in
-pack: `en` (the fallback). Add a language by adding a pack.
+`config.js`: `{ language: 'de', ui: { collapseAll: 'alles einklappen' }, languages: { de: {…} } }`.
+Precedence: your `ui` overrides → the pack for `language` (or your browser's language if unset) →
+the built-in `en` pack, which is the fallback and the list of every key. Every interface string
+goes through it — search hint, status modal, staleness titles, live mode included. Date formats
+and age wording ("yesterday", "il y a 3 jours") follow the system locale regardless of language.
+Add a language by copying the key list from `app.js`'s `uiDict()` into a pack; any subset works.
 
 ## How it works
 
