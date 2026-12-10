@@ -1,0 +1,8 @@
+{
+  "name": "wiki-of-wikis",
+  "private": true,
+  "description": "Bare-metal cross-wiki search page: no server, no network, double-click to use",
+  "devDependencies": {
+    "playwright": "1.65.2"
+  }
+}
