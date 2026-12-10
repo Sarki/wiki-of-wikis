@@ -88,6 +88,23 @@ test('Ctrl+K focuses the search box', {}, async function (page) {
   assert.equal(await page.evaluate(() => document.activeElement.id), 'q');
 });
 
+test('theme toggle: System → Light → Dark cycle, title explains, survives reload', {}, async function (page) {
+  assert.equal(await page.getAttribute('html', 'data-theme'), null, 'system mode sets no attribute');
+  assert.ok((await page.getAttribute('#themeBtn', 'title')).includes('Theme: System (click for Light)'));
+  await page.click('#themeBtn');
+  assert.equal(await page.getAttribute('html', 'data-theme'), 'light');
+  await page.click('#themeBtn');
+  assert.equal(await page.getAttribute('html', 'data-theme'), 'dark');
+  const bgDark = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  await page.click('#themeBtn'); // dark → system
+  assert.equal(await page.getAttribute('html', 'data-theme'), null);
+  await page.click('#themeBtn'); // system → light, stored
+  await page.reload();
+  assert.equal(await page.getAttribute('html', 'data-theme'), 'light', 'stored theme survives reload');
+  const bgLight = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
+  assert.notEqual(bgDark, bgLight, 'forced themes actually repaint the page');
+});
+
 // ---------- status modal + staleness (P3) ----------
 test('status modal: build info, per-wiki path and source, Esc closes', {}, async function (page) {
   await page.click('#statusBtn');

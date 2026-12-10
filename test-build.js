@@ -79,6 +79,16 @@ test('fixtures: one dead share must not kill the build (exit 0, warn+skip)', () 
   assert.ok(res.out.includes('derived open URLs'), 'report prints derived URLs');
 });
 
+test('reported age: the build report counts snapshot days exactly', () => {
+  const out = path.join(tmp(), 'data.js');
+  const { res } = buildTo(path.join(FIX, 'wikis.js'), out);
+  assert.equal(res.status, 0, res.err);
+  const built = Number(/window\.SEARCH_BUILT_AT=(\d+);/.exec(fs.readFileSync(out, 'utf8'))[1]);
+  const m = /A: 2 pages from data\.js \(snapshot (\d+) days? old\)/.exec(res.out);
+  assert.ok(m, 'report line for wiki A: ' + res.out);
+  assert.equal(Number(m[1]), Math.floor((built - 1796130235) / 86400), 'age = (build time - PAGES_BUILT_AT) in whole days');
+});
+
 // ---------- URL derivation (the riskiest piece — table-tested per plan §6) ----------
 test('URL derivation: nasty paths -> expected file:// URLs', () => {
   const table = [

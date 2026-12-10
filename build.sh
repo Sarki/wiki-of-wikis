@@ -14,7 +14,7 @@ json_str() { # emit a double-quoted JS string from $1: escape backslash, double-
 }
 warn() { printf 'warning: %s\n' "$1" >&2; }
 fail() { printf 'error: %s\n' "$1" >&2; exit 1; }
-mtime_of() { date -r "$1" +%s 2>/dev/null || stat -c %Y "$1"; } # GNU date first (BSD), GNU stat second (Linux) — the wiki's portability idiom
+mtime_of() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || date -r "$1" +%s 2>/dev/null; } # epoch seconds of a file's mtime: GNU stat (Linux), BSD stat -f (macOS), GNU date --reference — the wiki's date-||-stat idiom misses macOS, where neither branch works
 
 urlencode() { # percent-encode spaces, #, ?, % and every non-ASCII byte; % first so the % this emits is not re-encoded
   local s=$1 out= i c n
@@ -127,6 +127,7 @@ for (( w=0; w<${#names[@]}; w++ )); do
     while IFS= read -r -d '' f; do
       rel=${f#"$path/articles"/}; slug=${rel%.md}
       mt=$(mtime_of "$f")
+      [[ $mt =~ ^[0-9]+$ ]] || { warn "wiki '$name': cannot read the mtime of '$rel' — entry skipped"; continue; }
       page_out+="${page_out:+,}"$'\n'"  {\"wiki\":\"$name\",\"slug\":$(json_str "$slug"),\"mtime\":$mt,\"content\":\"$(base64 < "$f" | tr -d '\n')\"}"
       pages=$((pages + 1))
       (( mt > maxmt )) && maxmt=$mt
@@ -134,6 +135,7 @@ for (( w=0; w<${#names[@]}; w++ )); do
     if [ "$pages" -gt 0 ]; then data_mtime=$maxmt; else src=''; fi # an empty articles/ is nothing to index
   fi
   if [ -z "$src" ]; then warn "wiki '$name': no parseable pages under '$path' — skipped"; continue; fi
+  if [[ ! $data_mtime =~ ^[0-9]+$ ]]; then warn "wiki '$name': snapshot time unknown — skipped"; continue; fi # never emit a non-numeric dataMtime: the page would compute a NaN age
   [ -f "$path/index.html" ] || warn "wiki '$name': no index.html at '$path' — deep links will fail — set \"open\" in wikis.js"
   if [ -z "$open" ]; then
     open=$(derive_file_url "$path") || { warn "wiki '$name': cannot derive a file:// URL from '$path' — set \"open\" in wikis.js — skipped"; continue; }

@@ -114,7 +114,7 @@ foreach ($e in $entries) {
     if (-not $open) { Warn "wiki '$($e.name)': cannot derive a file:// URL from '$($e.path)' — set `"open`" in wikis.js — skipped"; continue }
     $derived += "$($e.name) -> $open" # printed below, so every derived URL can be eyeballed
   }
-  $age = [int](($now - $dataMtime) / 86400); if ($age -lt 0) { $age = 0 }
+  $age = [int][Math]::Floor(($now - $dataMtime) / 86400); if ($age -lt 0) { $age = 0 } # Floor, not a cast: [int] rounds, build.sh truncates — the two reports must agree
   $dayWord = if ($age -eq 1) { 'day' } else { 'days' }
   Write-Host "$($e.name): $pageCount pages from $src (snapshot $age $dayWord old)"
   $meta += [pscustomobject]@{ name = $e.name; path = $e.path; open = $open; sourcePath = $src; dataMtime = $dataMtime; pages = $pageCount }

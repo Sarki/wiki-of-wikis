@@ -1,16 +1,20 @@
-/* wiki-of-wikis — fresh CSS, light/dark via prefers-color-scheme only.
+/* wiki-of-wikis — fresh CSS. One variable set: light-dark() resolves each colour against the
+   root's color-scheme, so the theme is just the data-theme attribute app.js sets
+   (absent = follow the OS; "light"/"dark" = forced). The toggle cycles System → Light → Dark.
    Borrows the wiki's visual language loosely (pills, crumbs, <mark>) so the tools feel like siblings. */
 :root {
   color-scheme: light dark;
-  --bg: #fdfdfc; --fg: #1b1c1e; --dim: #6b6f76; --line: #e2e2dd; --card: #ffffff;
-  --pill: #eeeee9; --pill-on: #1b1c1e; --pill-on-fg: #fdfdfc; --mark: #ffe9a8; --warn: #b45309;
+  --bg: light-dark(#fdfdfc, #17181a);
+  --fg: light-dark(#1b1c1e, #e8e8e6);
+  --dim: light-dark(#6b6f76, #9a9da3);
+  --line: light-dark(#e2e2dd, #2c2d30);
+  --card: light-dark(#ffffff, #1f2023);
+  --pill: light-dark(#eeeee9, #2a2b2e);
+  --mark: light-dark(#ffe9a8, #7a5e00);
+  --warn: light-dark(#b45309, #fbbf24);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #17181a; --fg: #e8e8e6; --dim: #9a9da3; --line: #2c2d30; --card: #1f2023;
-    --pill: #2a2b2e; --pill-on: #e8e8e6; --pill-on-fg: #17181a; --mark: #7a5e00; --warn: #fbbf24;
-  }
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
 body {
   margin: 0 auto; padding: 1.5rem 1rem 3rem; max-width: 52rem;

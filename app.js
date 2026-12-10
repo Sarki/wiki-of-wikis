@@ -6,6 +6,7 @@
 (function () {
 
   // ---------- copied from bare-metal-markdown-wiki/app.js (GPLv2) ----------
+  function nextTheme(t) { return { system: 'light', light: 'dark', dark: 'system' }[t]; } // the theme button cycles System → Light → Dark [app.js:14]
   function isSearchShortcut(e, mac) { // Cmd K on a Mac, Ctrl K elsewhere; Ctrl K on a Mac keeps its text-field meaning (delete to end of line) [app.js:15]
     return (mac ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k';
   }
@@ -73,6 +74,7 @@
         today: 'today',
         staleTitle: 'snapshot is older than %1 days',
         close: 'Close',
+        themeTitle: 'Theme: %1 (click for %2)', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark', // strings as in bare-metal-markdown-wiki/app.js:118
         noIndex: 'No search index yet — run the build (build.sh or build.bat), then reload this page.',
       },
     };
@@ -201,6 +203,26 @@
     el('modalTitle').textContent = tr('statusTitle');
     el('modalClose').textContent = tr('close');
     el('builtLine').textContent = tr('builtAt') + ': ' + fmtDate(window.SEARCH_BUILT_AT || 0);
+    // ---------- theme: System → Light → Dark, remembered across sessions ----------
+    let theme = 'system';
+    try {
+      const stored = localStorage.getItem('wow-theme');
+      if (stored === 'light' || stored === 'dark' || stored === 'system') theme = stored;
+    } catch (e) {} // some file:// setups refuse storage: the toggle then lives for this session only
+    const themeName = function (t) { return t === 'light' ? tr('themeLight') : t === 'dark' ? tr('themeDark') : tr('themeSystem'); };
+    const applyTheme = function () {
+      if (theme === 'system') document.documentElement.removeAttribute('data-theme');
+      else document.documentElement.setAttribute('data-theme', theme);
+      el('themeBtn').textContent = theme === 'light' ? '☀' : theme === 'dark' ? '☾' : '◐';
+      el('themeBtn').title = tr('themeTitle').replace('%1', themeName(theme)).replace('%2', themeName(nextTheme(theme)));
+      el('themeBtn').setAttribute('aria-label', el('themeBtn').title);
+    };
+    el('themeBtn').addEventListener('click', function () {
+      theme = nextTheme(theme);
+      try { localStorage.setItem('wow-theme', theme); } catch (e) {}
+      applyTheme();
+    });
+    applyTheme();
     if (window.PAGES_INDEXED === undefined && window.WIKIS_META === undefined) { // fresh clone: nothing built yet
       el('results').innerHTML = '<p class="hint">' + escapeHtml(tr('noIndex')) + '</p>';
       el('q').disabled = true;

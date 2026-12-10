@@ -74,7 +74,10 @@ line — so it parses back with `JSON.parse`.
 
 On the page: substring search (no ranking, no fuzzy — enough at this scale), results grouped by
 wiki with `<mark>` highlighting, chips to toggle wikis, a status modal (ⓘ / the "built at" line /
-every ⚠) with paths, sources, snapshot ages, and ⌘K / Ctrl+K to focus the search.
+every ⚠) with paths, sources, snapshot ages, and ⌘K / Ctrl+K to focus the search. The ◐ button
+cycles **System → Light → Dark** (remembered across sessions); by default the page follows the
+OS theme. Ages ("15 days ago", ⚠ badges) are measured against your browser's clock — keep the
+machine that builds and the machine that views in sync and they stay honest.
 
 ## Browsers
 
