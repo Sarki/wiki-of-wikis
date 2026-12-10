@@ -67,6 +67,7 @@
     return {
       en: {
         searchPlaceholder: 'Search pages…',
+        focusKeys: '(%1 to focus)', // %1 = the platform's shortcut, filled at render (⌘K on mac, Ctrl+K elsewhere)
         chipsLabel: 'Wikis',
         hintEmpty: 'Type to search %1 pages across %2 wikis.',
         noResults: '— no results —',
@@ -106,6 +107,7 @@
       // (a partial pack is fine; missing keys fall back to en).
       fr: {
         searchPlaceholder: 'Rechercher une page…', // [bare-metal-markdown-wiki/app.js fr.search]
+        focusKeys: '(%1 pour se concentrer)',
         chipsLabel: 'Wikis',
         hintEmpty: 'Saisissez du texte pour chercher dans %1 pages de %2 wikis.',
         noResults: '— aucun résultat —', // [bare-metal-markdown-wiki/app.js fr.noResults]
@@ -420,7 +422,7 @@
     document.title = siteName;
     el('brand').textContent = siteName;
     if (typeof site.logo === 'string' && site.logo) { el('brandLogo').src = site.logo; el('brandLogo').hidden = false; } // an image next to index.html, any URL, or a data: URI — same semantics as the wiki's favicon
-    el('q').placeholder = tr('searchPlaceholder');
+    el('q').placeholder = tr('searchPlaceholder') + ' ' + tr('focusKeys').replace('%1', /mac/i.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K');
     el('chips').setAttribute('aria-label', tr('chipsLabel'));
     el('statusBtn').title = tr('statusTitle');
     el('statusBtn').setAttribute('aria-label', tr('statusTitle'));

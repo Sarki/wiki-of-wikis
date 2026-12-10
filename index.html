@@ -9,14 +9,16 @@
 <body>
 <header>
   <h1><img id="brandLogo" alt="" hidden><span id="brand">wiki-of-wikis</span></h1>
-  <div class="searchrow">
+  <div class="searchcol">
     <input id="q" type="search" autocomplete="off" spellcheck="false" autofocus>
+    <div id="chips" class="chips" role="group"></div>
+    <button id="builtLine" type="button" class="linklike builtline" aria-haspopup="dialog"></button>
+  </div>
+  <div class="headbtns">
     <button id="liveBtn" type="button" class="linklike" hidden></button>
     <button id="themeBtn" type="button" class="linklike theme-btn" data-theme="system"><svg class="i-system" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M8 2.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg><svg class="i-light" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><g stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1"/></g></svg><svg class="i-dark" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M13.5 9.5A5.5 5.5 0 1 1 6.5 2.5a4.5 4.5 0 0 0 7 7z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" fill="none"/></svg></button>
     <button id="statusBtn" type="button" class="linklike" aria-haspopup="dialog">ⓘ</button>
   </div>
-  <div id="chips" class="chips" role="group"></div>
-  <button id="builtLine" type="button" class="linklike builtline" aria-haspopup="dialog"></button>
 </header>
 <main id="results" aria-live="polite"></main>
 <div id="modal" class="modal hidden">

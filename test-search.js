@@ -180,14 +180,16 @@ test('maxResults cap: note says showing X of Y', { maxResults: 2 }, async functi
   assert.equal((await page.textContent('.note')).trim(), 'showing 2 of 4 matches');
 });
 
-test('layout: results run the page width, the search header stays comfortable', {}, async function (page) {
+test('layout: title and buttons in the corners, the search column stays comfortable', {}, async function (page) {
   const dims = await page.evaluate(() => ({
     vw: window.innerWidth,
     main: Math.round(document.querySelector('main').getBoundingClientRect().width),
     header: Math.round(document.querySelector('header').getBoundingClientRect().width),
+    search: Math.round(document.querySelector('.searchcol').getBoundingClientRect().width),
   }));
   assert.ok(dims.main > dims.vw - 60, 'results nearly full width: ' + JSON.stringify(dims));
-  assert.ok(dims.header < 900, 'header stays a comfortable width: ' + JSON.stringify(dims));
+  assert.ok(dims.header > dims.vw - 60, 'header spans the width (title/buttons in the corners): ' + JSON.stringify(dims));
+  assert.ok(Math.abs(dims.search - dims.vw * 0.6) < 2, 'the search takes ~60% of the window: ' + JSON.stringify(dims));
 });
 
 test('results: per-wiki collapse/expand, and the state survives the next query', {}, async function (page) {
@@ -371,7 +373,8 @@ test('relative ages follow the system locale, not a fixed English string', { sta
 test('i18n: a pack and overrides translate the interface, en fills the gaps', {
   wikiUi: { language: 'de', languages: { de: { searchPlaceholder: 'Seiten suchen…', close: 'Schließen' } }, ui: { collapseAll: 'alles einklappen' } },
 }, async function (page) {
-  assert.equal(await page.getAttribute('#q', 'placeholder'), 'Seiten suchen…', 'the pack for the configured language wins');
+  assert.ok((await page.getAttribute('#q', 'placeholder')).startsWith('Seiten suchen…'), 'the pack for the configured language wins');
+  assert.ok((await page.getAttribute('#q', 'placeholder')).includes('Ctrl+K to focus'), 'the shortcut hint rides along, in en when untranslated');
   await page.click('#statusBtn');
   assert.equal(await page.textContent('#modalClose'), 'Schließen', 'the pack translates the close button');
   assert.ok((await page.textContent('#modalBody')).includes('Search index built'), 'untranslated keys fall back to en');
@@ -382,7 +385,7 @@ test('i18n: a pack and overrides translate the interface, en fills the gaps', {
 });
 
 test('i18n: a French browser gets the built-in fr pack with no WIKI_UI at all', { locale: 'fr-FR' }, async function (page) {
-  assert.equal(await page.getAttribute('#q', 'placeholder'), 'Rechercher une page…');
+  assert.ok((await page.getAttribute('#q', 'placeholder')).includes('Rechercher une page… (Ctrl+K pour se concentrer)'));
   await page.click('#statusBtn');
   assert.equal(await page.textContent('#modalClose'), 'Fermer');
   assert.ok((await page.textContent('#modalBody')).includes('Index de recherche généré'), 'the whole modal is French');

@@ -22,12 +22,16 @@ body {
   background: var(--bg); color: var(--fg);
   font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
-header { max-width: 52rem; margin: 0 auto; } /* the search UI stays a comfortable width; the results below it run the full page */
-h1 { font-size: 1.15rem; margin: 0 0 .75rem; letter-spacing: .02em; }
+header { /* three zones across the full width: title left corner, search + chips + date middle, live/theme/info right corner */
+  margin: 0;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 .75rem; align-items: start;
+}
+h1 { font-size: 1.15rem; margin: 0; letter-spacing: .02em; white-space: nowrap; padding-top: .5rem; } /* optically centered against the search input */
 #brandLogo { height: 1.4em; vertical-align: -0.3em; margin-right: .3rem; }
-.searchrow { display: flex; gap: .5rem; align-items: center; }
+.headbtns { display: flex; gap: .5rem; align-items: center; padding-top: .6rem; }
+.searchcol { min-width: 0; width: min(60vw, 64rem, 100%); margin: 0 auto; } /* ~60% of the window, capped for ultrawides, never wider than its track (auto margins disable stretch, hence the explicit width) */
 #q {
-  flex: 1; padding: .55rem .75rem; font: inherit; color: inherit;
+  width: 100%; padding: .55rem .75rem; font: inherit; color: inherit;
   background: var(--card); border: 1px solid var(--line); border-radius: .5rem;
 }
 #q:focus-visible { outline: 2px solid var(--dim); outline-offset: 1px; }
@@ -37,7 +41,7 @@ h1 { font-size: 1.15rem; margin: 0 0 .75rem; letter-spacing: .02em; }
 }
 .linklike:hover { color: var(--fg); }
 #liveBtn.on { color: var(--live); background: var(--livebg); border-radius: 999px; padding: .15rem .6rem; font-weight: 600; } /* live mode on: an unmistakable green pill; off = the dim link again */
-.builtline { display: block; margin: .5rem 0 0; font-size: .8rem; }
+.builtline { display: block; margin: .5rem 0 0; font-size: .8rem; text-align: left; } /* text-align: buttons center by default; this line is a sentence, not a control */
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .75rem 0 0; }
 .chip {
   padding: .25rem .7rem; font: inherit; font-size: .85rem; cursor: pointer;
@@ -69,7 +73,7 @@ main { margin-top: 1.25rem; }
 .hit {
   display: block; padding: .45rem .6rem; margin: 0 0 .3rem; text-decoration: none; color: inherit;
   background: var(--card); border: 1px solid var(--line); border-radius: .5rem;
-  border-left: 2px solid var(--hl); /* the wiki's color on every card, so hits stay with their group while scanning */
+  border-left: 1.5px solid var(--hl); /* the wiki's color on every card, so hits stay with their group while scanning */
 }
 .hit:hover { border-color: var(--dim); border-left-color: var(--hl); }
 .crumb { display: block; font-weight: 600; }
