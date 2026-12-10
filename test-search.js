@@ -47,33 +47,49 @@ function test(name, opts, fn) { tests.push({ name: name, opts: opts, fn: fn }); 
 // carry functions and cannot — the shim below stores the tree as data and rebuilds the handle on
 // read, emulating exactly that. Everything else (IndexedDB under file://, the walk, the replace)
 // is the real thing. Installed via addInitScript, so it exists before app.js runs its feature check.
-function fsaScript(tree, perms, delayMs) {
+function fsaScript(tree, perms, delayMs, ownTree) {
   perms = perms || { query: 'granted', request: 'granted' };
   return `(function () {
-    const tree = ${JSON.stringify(tree)}, perms = ${JSON.stringify(perms)}, delay = ${delayMs || 0};
+    const tree = ${JSON.stringify(tree)}, perms = ${JSON.stringify(perms)}, delay = ${delayMs || 0}, ownTree = ${JSON.stringify(ownTree || {})};
+    const written = {}; // the fake disk: what createWritable lands, by file name
     function mkFile(name, text) {
       return {
         kind: 'file', name: name, __fsa: true,
         async getFile() {
           await new Promise(function (r) { setTimeout(r, delay); }); // fake slow shares: let tests interleave
-          return { text: async function () { return text; }, lastModified: Date.now() };
+          const t = (name in written) ? written[name] : text;
+          return { text: async function () { return t; }, lastModified: Date.now() };
+        },
+        async createWritable() {
+          const parts = [];
+          return {
+            async write(t) { parts.push(t); },
+            async close() { written[name] = parts.join(''); (window.__writes = window.__writes || []).push(written[name]); }
+          };
         }
       };
     }
     function mkDir(name, node) {
       return {
-        kind: 'directory', name: name, __fsa: true,
+        kind: 'directory', name: name, __fsa: true, __fsaTree: node,
         async *values() { for (const n of Object.keys(node)) yield typeof node[n] === 'string' ? mkFile(n, node[n]) : mkDir(n, node[n]); },
         async getDirectoryHandle(n) {
           const c = node[n];
           if (typeof c !== 'object' || !c) throw Object.assign(new Error('not a directory'), { name: 'NotFoundError' });
           return mkDir(n, c);
         },
+        async getFileHandle(n, o) {
+          if (typeof node[n] === 'string' || (o && o.create)) return mkFile(n, typeof node[n] === 'string' ? node[n] : '');
+          throw Object.assign(new Error('not a file'), { name: 'NotFoundError' });
+        },
         async queryPermission() { return perms.query; },
         async requestPermission() { return perms.request; }
       };
     }
-    window.showDirectoryPicker = function () { return Promise.resolve(mkDir('picked', tree)); };
+    // the app gives the tool-folder picker an id starting with 't' (wiki pickers use 'w'): route the two pickers to their own trees
+    window.showDirectoryPicker = function (o) {
+      return Promise.resolve(o && o.id && o.id.charAt(0) === 't' ? mkDir('tool', ownTree) : mkDir('picked', tree));
+    };
     const realGet = IDBObjectStore.prototype.get;
     IDBObjectStore.prototype.get = function (k) {
       const r = realGet.call(this, k);
@@ -91,7 +107,7 @@ function fsaScript(tree, perms, delayMs) {
         const s = realOS(n);
         if (String(mode).indexOf('readwrite') !== -1) {
           const realPut = s.put.bind(s);
-          s.put = function (v, k) { return realPut.call(s, v && v.__fsa ? { __fsaTree: tree } : v, k); };
+          s.put = function (v, k) { return realPut.call(s, v && v.__fsa ? { __fsaTree: v.__fsaTree } : v, k); }; // the handle carries its own tree: wiki and tool folders never mix
         }
         return s;
       };
@@ -315,6 +331,70 @@ test('live: forgetting mid-walk drops the late result without errors', {
   assert.deepEqual(errs, [], 'no page errors: ' + errs.join('; '));
 });
 
+// ---------- live mode refreshing our own data.js (the wiki's mirror logic) ----------
+
+function liveDataJs(stamp) { // a wiki-shaped data.js: PAGES_BUILT_AT + PAGES_BUNDLED, build.sh conventions
+  return 'window.PAGES_BUILT_AT=' + stamp + ';\nwindow.PAGES_BUNDLED=[\n'
+    + '{"slug":"Home","mtime":1796130235,"content":"' + Buffer.from('# Fresh From Data\nfreshfromdatalive page\n').toString('base64') + '"}\n];\n';
+}
+
+test('live: a data.js newer than the build refreshes the index and offers to write data.js', {
+  liveWiki: { name: 'LiveD', tree: { 'data.js': liveDataJs(Math.floor(Date.now() / 1000) + 86400) } },
+}, async function (page) {
+  await page.click('#statusBtn');
+  await page.locator('.wstatus', { hasText: 'LiveD' }).locator('button[data-act="pick"]').click();
+  await typeUntilHit(page, 'freshfromdatalive');
+  assert.ok((await page.locator('.group h2').first().textContent()).includes('LiveD'), 'the data.js page replaced the built ones');
+  const modal = await page.textContent('#modalBody');
+  assert.ok(modal.includes('data.js (live)'), 'source shows the fast path');
+  assert.ok(modal.includes('1 of 6 wikis updated since the build'), 'refresh noted');
+  await page.waitForFunction(() => document.querySelector('[data-act="writeown"]')); // the button appears once the IDB check lands
+  assert.equal(await page.locator('[data-act="writeown"]').count(), 1, 'write offered');
+});
+
+test('live: writing data.js produces the build format, and a fresh page loads it back', {
+  liveWiki: { name: 'LiveD', tree: { 'data.js': liveDataJs(Math.floor(Date.now() / 1000) + 86400) } },
+}, async function (page, dir) {
+  await page.click('#statusBtn');
+  await page.locator('.wstatus', { hasText: 'LiveD' }).locator('button[data-act="pick"]').click();
+  await typeUntilHit(page, 'freshfromdatalive');
+  await page.waitForFunction(() => document.querySelector('[data-act="writeown"]'));
+  await page.click('[data-act="writeown"]'); // the fake picker routes ids starting with 't' to the tool's own folder
+  await page.waitForFunction(() => (window.__writes || []).length > 0);
+  const written = await page.evaluate(() => window.__writes[window.__writes.length - 1]);
+  assert.ok(written.includes('window.SEARCH_BUILT_AT='), 'build stamp');
+  assert.ok(written.includes('window.WIKIS_META=['), 'meta section');
+  const m = /window\.PAGES_INDEXED=\[([\s\S]*?)\n\];/.exec(written);
+  assert.ok(m, 'pages section');
+  const list = JSON.parse('[' + m[1] + ']');
+  const home = list.filter(function (p) { return p.wiki === 'LiveD' && p.slug === 'Home'; });
+  assert.equal(home.length, 1, 'the refreshed page is in there');
+  assert.ok(Buffer.from(home[0].content, 'base64').toString().includes('freshfromdatalive'), 'content round-trips');
+  assert.ok((await page.textContent('#modalBody')).includes('data.js rewritten'), 'modal says so');
+  // the real round trip: a brand-new page loads exactly this file
+  const dir2 = makePage({});
+  fs.writeFileSync(path.join(dir2, 'data.js'), written);
+  const p2 = await page.context().browser().newPage(); // the implicit context refuses newPage(); the browser is happy
+  try {
+    await p2.goto(pathToFileURL(path.join(dir2, 'index.html')).href);
+    await p2.fill('#q', 'freshfromdatalive');
+    assert.equal(await p2.locator('.hit').count(), 1, 'the written data.js loads and searches');
+  } finally { await p2.close(); }
+});
+
+test('live: a data.js older than the build changes nothing and writes nothing', {
+  liveWiki: { name: 'LiveO', tree: { 'data.js': liveDataJs(1700000000) } },
+}, async function (page) {
+  await page.click('#statusBtn');
+  await page.locator('.wstatus', { hasText: 'LiveO' }).locator('button[data-act="pick"]').click();
+  await page.waitForFunction(() => document.getElementById('modalBody').textContent.includes('nothing newer'));
+  assert.equal(await page.locator('[data-act="writeown"]').count(), 0, 'no write offered');
+  assert.ok((await page.textContent('#modalBody')).includes('up to date'), 'the refresh line says up to date');
+  await page.keyboard.press('Escape');
+  await page.fill('#q', 'walked');
+  assert.ok((await page.locator('.group').count()) >= 1, 'the built entries are what they were');
+});
+
 async function main() {
   const browser = await chromium.launch();
   let pass = 0, fail = 0;
@@ -325,7 +405,7 @@ async function main() {
       // headless chromium exposes showDirectoryPicker natively, so "no API" has to be simulated:
       // shadow it with undefined, exactly the Firefox/Safari shape the app's feature check sees
       if (t.opts.noApi) await page.addInitScript(function () { Object.defineProperty(window, 'showDirectoryPicker', { value: undefined, configurable: true, writable: true }); });
-      if (t.opts.liveWiki) await page.addInitScript(fsaScript(t.opts.liveWiki.tree, t.opts.fsaPerms, t.opts.fsaDelay));
+      if (t.opts.liveWiki) await page.addInitScript(fsaScript(t.opts.liveWiki.tree, t.opts.fsaPerms, t.opts.fsaDelay, t.opts.ownTree));
       await page.goto(pathToFileURL(path.join(dir, 'index.html')).href);
       await t.fn(page, dir);
       pass++; console.log('ok   ' + t.name);

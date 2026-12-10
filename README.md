@@ -88,25 +88,34 @@ hidden and everything else works as usual.
 
 ## Live folders (Chromium/Edge)
 
-The build's `data.js` is a snapshot — it goes stale the moment someone edits a wiki. On
-Chromium/Edge you can point a wiki at its **live folder** and the page reads it straight from
-disk instead:
+The build's `data.js` is a snapshot — it goes stale the moment someone rebuilds a wiki. On
+Chromium/Edge you can point a wiki at its **live folder** and the page keeps up on its own:
 
 1. Open the status modal (ⓘ) and press **pick folder…** on the wiki's row.
-2. Pick the wiki's root folder — the one holding `articles/` (and its `index.html`).
-3. The page walks its `*.md` files and **replaces that wiki's built entries** when the walk
-   finishes. Live-sourced wikis are never flagged stale.
+2. Pick the wiki's root folder — the one holding `data.js`, `articles/` and its `index.html`.
+3. The page reads that wiki's **own `data.js`** first (one file read — the same fast path the
+   build takes). When its stamp is newer than the last build, the refreshed pages replace that
+   wiki's built entries. Wikis without a readable `data.js` fall back to walking `articles/`.
 
-The handle is remembered in the browser (IndexedDB), so the next visit walks the folder again on
-startup — Chrome may ask permission once per wiki per session; that's the API, not a bug. The
-modal offers **↻** (re-walk this wiki), **forget** (drop the handle, back to built entries) and,
-once anything is live, a re-walk-all. A failed walk (denied, folder gone) leaves the built
-entries in place and the modal says why.
+Checks happen on startup, when the tab regains focus, and on **↻** (re-walk this wiki; the modal
+also has re-walk-all and **forget** per wiki).
 
-Notes: the picker **cannot preselect a path** — you navigate to the wiki folder yourself. The
-folder is opened **read-only**; the tool never writes to your wikis. Under `file://` the browser
-keeps one IndexedDB for all local pages, so two copies of this tool with same-named wikis share
-live folders — harmless, but know it.
+**Writing `data.js` back.** When a wiki's data.js has advanced since the build, the modal's
+*live refresh* line offers **write data.js…** — the refreshed merged index is written to this
+tool's own `data.js`, in build.sh's exact format, debounced the same way the wiki mirrors its own
+folder. The first time you pick this tool's folder (once, then remembered); after that the write
+happens on the fly. A wiki rebuild therefore refreshes everyone opening the page from that
+folder — no `build.sh` run needed, though re-running it any time still gives the canonical build.
+
+Handles are remembered in the browser (IndexedDB), so the next visit checks them again — Chrome
+may ask permission once per wiki per session; that's the API, not a bug. A failed walk or write
+leaves what was on screen in place and the modal says why. Live-sourced wikis are never flagged
+stale.
+
+Notes: the picker **cannot preselect a path** — you navigate to the folder yourself. The wiki
+folders are opened **read-only**; the only file the tool ever writes is its own `data.js`. Under
+`file://` the browser keeps one IndexedDB for all local pages, so two copies of this tool with
+same-named wikis share live folders — harmless, but know it.
 
 ## Tests
 

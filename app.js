@@ -20,6 +20,11 @@
     const bytes = Uint8Array.from(bin, function (c) { return c.charCodeAt(0); });
     return new TextDecoder('utf-8').decode(bytes);
   }
+  function b64Utf8(s) { /* [app.js:1032] */ // build.sh's base64 from the browser, in chunks: one apply() over a whole file blows the stack
+    const bytes = new TextEncoder().encode(s); let out = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(out);
+  }
   function intSetting(v, lo, hi, def) { return Math.min(hi, Math.max(lo, parseInt(v, 10) || def)); } // [app.js:93]
   function parseFrontmatter(src) { /* [app.js:249] */
     const tags = []; let title = ''; let body = src;
@@ -79,6 +84,15 @@
         rewalkAll: 're-walk all live folders',
         forget: 'forget',
         forgetTitle: 'forget this live folder — back to the built entries',
+        sourceLiveData: 'data.js (live)',
+        sourceLiveIdle: 'live — nothing newer than the build',
+        liveRefreshRow: 'live refresh',
+        refreshedNote: '%1 of %2 wikis updated since the build',
+        upToDate: 'up to date',
+        writeBtn: 'write data.js…',
+        writeBtnTitle: 'write the refreshed index to data.js in this tool\'s folder (pick it once)',
+        writtenNote: 'data.js rewritten',
+        writeFailed: 'write failed',
         builtLabel: 'built',
         daysAgo: '%1 days ago',
         today: 'today',
@@ -121,7 +135,7 @@
     if (!title) title = p.slug.split('/').pop().replace(/[-_]+/g, ' ').trim();
     const folder = p.slug.indexOf('/') !== -1 ? p.slug.slice(0, p.slug.lastIndexOf('/')) : '';
     return {
-      wiki: p.wiki, slug: p.slug, mtime: p.mtime || 0,
+      wiki: p.wiki, slug: p.slug, mtime: p.mtime || 0, src: text, // src rides along so the page can re-serialize data.js (live write-back)
       crumb: (folder ? folder + ' / ' : '') + title,
       haystack: (title + ' ' + fm.body).toLowerCase(),
       plain: fm.body.replace(/[#*`>\[\]_~]/g, ' ').replace(/\s+/g, ' '),
@@ -188,20 +202,34 @@
   function renderModal() {
     const built = window.SEARCH_BUILT_AT || 0;
     const wm = window.WIKIS_MTIME || 0;
+    let liveRow = '';
+    if (CAN_LIVE && groups.some(function (g) { return g.live; })) {
+      const refreshed = groups.filter(function (g) { return g.live && g.live.source === 'data' && g.live.stamp > g.meta.dataMtime; }).length;
+      let dd;
+      if (writeErr) dd = escapeHtml(tr('writeFailed')) + ' — ' + escapeHtml(writeErr);
+      else if (writeDirty || needOwnPick) dd = escapeHtml(tr('refreshedNote').replace('%1', refreshed).replace('%2', groups.length))
+        + ' <button type="button" class="linklike" data-act="writeown" title="' + escapeHtml(tr('writeBtnTitle')) + '">' + escapeHtml(tr('writeBtn')) + '</button>';
+      else if (writeAt) dd = escapeHtml(tr('writtenNote')) + ' ' + escapeHtml(fmtDate(writeAt));
+      else dd = escapeHtml(tr('upToDate'));
+      liveRow = '<dt>' + escapeHtml(tr('liveRefreshRow')) + '</dt><dd>' + dd + '</dd>';
+    }
     let html = '<dl class="statusgrid">'
       + '<dt>' + escapeHtml(tr('builtAt')) + '</dt><dd>' + escapeHtml(fmtDate(built)) + '</dd>'
       + '<dt>' + escapeHtml(tr('wikisEdited')) + '</dt><dd>' + escapeHtml(fmtDate(wm))
-      + (wm > built ? ' <span class="warnmark" title="' + escapeHtml(tr('editedSinceBuild')) + '">⚠</span>' : '') + '</dd></dl>';
+      + (wm > built ? ' <span class="warnmark" title="' + escapeHtml(tr('editedSinceBuild')) + '">⚠</span>' : '') + '</dd>'
+      + liveRow + '</dl>';
     groups.forEach(function (g, gi) {
       const m = g.meta, live = g.live;
       let src;
-      if (live && live.pages) src = escapeHtml(tr('sourceLive'));
-      else if (live) src = escapeHtml(tr('sourceLiveFailed')) + (live.error ? ' — ' + escapeHtml(live.error) : '');
+      if (live && live.pages && live.source === 'data') src = escapeHtml(tr('sourceLiveData'));
+      else if (live && live.pages) src = escapeHtml(tr('sourceLive'));
+      else if (live && live.error) src = escapeHtml(tr('sourceLiveFailed')) + (live.error ? ' — ' + escapeHtml(live.error) : '');
+      else if (live) src = escapeHtml(tr('sourceLiveIdle'));
       else src = escapeHtml(m.sourcePath === 'data.js' ? tr('sourceData') : tr('sourceWalked'));
       let age;
       if (live && live.walking) age = '<dt>' + escapeHtml(tr('walkedLabel')) + '</dt><dd>' + escapeHtml(tr('walking')) + '</dd>';
       else if (live && live.pages) {
-        const newest = g.pages.reduce(function (a, p) { return Math.max(a, p.mtime); }, 0);
+        const newest = live.source === 'data' ? live.stamp : g.pages.reduce(function (a, p) { return Math.max(a, p.mtime); }, 0);
         age = '<dt>' + escapeHtml(tr('walkedLabel')) + '</dt><dd>' + escapeHtml(fmtDate(newest)) + ' · ' + daysAgoText(newest) + '</dd>';
       } else age = '<dt>' + escapeHtml(tr('builtLabel')) + '</dt><dd>' + escapeHtml(fmtDate(m.dataMtime)) + ' · ' + daysAgoText(m.dataMtime) + '</dd>';
       let acts = '';
@@ -268,19 +296,51 @@
     await rec(kb, '');
     return out;
   }
+  async function readWikiData(h) { // the wiki's own data.js as it sits on the share: { stamp, pages }, or null when absent/unreadable/unparseable — the articles/ walk takes over. Parsing mirrors readSnapshotFile [bare-metal-markdown-wiki/app.js:1051] and build.sh's fast path, the legacy unquoted-keys fallback included
+    let text, fileMtime = 0;
+    try {
+      const f = await (await h.getFileHandle('data.js')).getFile();
+      fileMtime = Math.floor(f.lastModified / 1000);
+      text = await f.text();
+    } catch (e) { return null; }
+    const m = /window\.PAGES_BUNDLED\s*=\s*(\[[\s\S]*\]);?\s*$/.exec(text);
+    if (!m) return null;
+    let list;
+    try { list = JSON.parse(m[1]); }
+    catch (e) { // data.js built before the wiki could read itself back: its keys were unquoted then, which JSON refuses
+      list = []; const re = /\{\s*slug\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*mtime\s*:\s*(\d+)\s*,\s*content\s*:\s*"([^"]*)"\s*\}/g; let e2;
+      while ((e2 = re.exec(m[1]))) { try { list.push({ slug: JSON.parse('"' + e2[1] + '"'), mtime: +e2[2], content: e2[3] }); } catch (e3) {} } // an entry that will not decode is left out
+      if (!list.length && !/^\s*\[\s*\]\s*$/.test(m[1])) return null; // entries this page cannot make sense of at all: not a file to trust
+    }
+    const pages = [];
+    list.forEach(function (p) { if (p && p.slug) pages.push({ slug: p.slug, mtime: p.mtime || 0, content: p.content || '' }); });
+    if (!pages.length) return null;
+    const s = /window\.PAGES_BUILT_AT\s*=\s*(\d+)/.exec(text);
+    return { stamp: s ? +s[1] : fileMtime, pages: pages };
+  }
   function applyLive(g) { g.pages = (g.live && g.live.pages) ? g.live.pages : g.built; } // the live folder is the truth for its wiki; a failed walk leaves the built entries up
   function renderAll() { renderChips(); renderResults(); renderModal(); }
-  async function liveWalk(g, h) { // permission → walk → replace this wiki's entries; any failure keeps what is on screen and notes why in the modal (plan §7)
+  async function liveWalk(g, h) { // permission → the wiki's data.js fast path, else the articles/ walk → replace this wiki's entries; any failure keeps what is on screen and notes why in the modal (plan §7)
     const prev = g.live;
-    const st = { handle: h, pages: prev && prev.pages, error: '', walking: true }; // a re-walk failure keeps the last good live pages; a first-pick failure shows the built ones
+    const st = { handle: h, pages: prev && prev.pages, error: '', walking: true, source: '', stamp: 0 }; // a re-walk failure keeps the last good live pages; a first-pick failure shows the built ones
     g.live = st;
     renderAll();
     try {
       let perm = await h.queryPermission({ mode: 'read' });
       if (perm !== 'granted') perm = await h.requestPermission({ mode: 'read' }); // Chrome re-prompts once per wiki per session — inherent to the API, documented
       if (perm === 'granted') {
-        const kb = await kbUnder(h);
-        st.pages = (await walkKb(kb)).map(function (p) { return mkPage({ wiki: g.meta.name, slug: p.slug, mtime: p.mtime }, p.text); });
+        const wd = await readWikiData(h); // the wiki's own data.js first: one file read, the same fast path build.sh takes
+        if (wd) {
+          st.source = 'data'; st.stamp = wd.stamp;
+          if (wd.stamp > g.meta.dataMtime) { // "updated its data.js since the last build" — the only thing that moves the index and schedules our own write-back
+            st.pages = wd.pages.map(function (p) { return mkPage({ wiki: g.meta.name, slug: p.slug, mtime: p.mtime }, b64toUtf8(p.content)); });
+            queueWrite();
+          }
+        } else {
+          st.source = 'walk'; // no parseable data.js: the articles/ walk
+          const kb = await kbUnder(h);
+          st.pages = (await walkKb(kb)).map(function (p) { return mkPage({ wiki: g.meta.name, slug: p.slug, mtime: p.mtime }, p.text); });
+        }
       } else st.error = tr('liveDenied');
     } catch (e) {
       st.error = String((e && e.message) || e);
@@ -313,6 +373,89 @@
       try { h = await IDB.get(g.meta.name); } catch (e) { continue; } // storage unavailable: stay on the built entries
       if (h) await liveWalk(g, h);
     }
+  }
+  function checkLive() { // the focus path: re-check the handles already live, skipping while a walk is in flight
+    if (!CAN_LIVE || groups.some(function (g) { return g.live && g.live.walking; })) return;
+    groups.forEach(function (g) { if (g.live) liveWalk(g, g.live.handle); });
+  }
+
+  // ---------- writing our own data.js back on the fly (the wiki's mirror logic) ----------
+  // The wiki keeps its data.js a live mirror of its folder: reconciled after every scan, written
+  // debounced, skipped when nothing moved [bare-metal-markdown-wiki/app.js:1010–1112]. We keep ours
+  // a live mirror of the wikis': when a wiki's data.js advances since the build, the refreshed index
+  // is written back to this tool's own data.js, so anyone opening the page from this folder gets the
+  // fresh index without running build.sh. The wikis themselves stay read-only (AGENTS.md).
+  const dirKey = 'self ' + location.pathname.replace(/[^/]*$/, ''); // file:// gives every local page one shared IndexedDB, so key the tool's own folder by this page's folder: two installs must not write over each other's data.js [bare-metal-markdown-wiki/app.js:1853]
+  let writeDirty = false, writeQueued = false, writeBusy = false, needOwnPick = false, writeAt = 0, writeErr = '';
+  function queueWrite() { // a burst of refreshes is one write, and the write waits for them to land — queueSnapshot's pattern [bare-metal-markdown-wiki/app.js:1068]
+    writeDirty = true;
+    ownFolder().then(function (h) { needOwnPick = !h; renderAll(); }); // the modal offers the write right away; the button when this folder was never picked
+    if (writeQueued || writeBusy) return;
+    writeQueued = true;
+    setTimeout(function () { writeQueued = false; doWrite(); }, 2500);
+  }
+  async function ownFolder() {
+    try { return await IDB.get(dirKey); } catch (e) { return null; }
+  }
+  async function doWrite() {
+    if (!writeDirty || writeBusy) return;
+    writeBusy = true;
+    try {
+      const h = await ownFolder();
+      if (!h) { needOwnPick = true; return; } // no gesture available: the modal's button supplies one
+      let perm = await h.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') perm = await h.requestPermission({ mode: 'readwrite' });
+      if (perm === 'granted') await writeText(h);
+      else writeErr = tr('liveDenied');
+    } catch (e) {
+      writeErr = String((e && e.message) || e);
+    } finally {
+      writeBusy = false;
+      if (writeDirty) queueWrite(); // a refresh that arrived mid-write is not lost
+      renderAll();
+    }
+  }
+  async function writeOwn() { // the modal's button: the picker needs the click's user gesture, so this is the one write path that opens it
+    let hid = 7; for (const ch of dirKey) hid = (Math.imul(hid, 31) + ch.charCodeAt(0)) >>> 0;
+    let h;
+    try { h = await showDirectoryPicker({ mode: 'readwrite', id: 't' + hid.toString(36) }); }
+    catch (e) { return; } // cancelled
+    try { await IDB.set(dirKey, h); } catch (e) {}
+    needOwnPick = false;
+    writeErr = '';
+    await doWrite();
+  }
+  async function writeText(h) { // serialize the merged index and write <tool folder>/data.js — writeSnapshot's shape [bare-metal-markdown-wiki/app.js:1075]
+    let wikisMtime = window.WIKIS_MTIME || Math.floor(Date.now() / 1000);
+    try { wikisMtime = Math.floor((await (await h.getFileHandle('wikis.js')).getFile()).lastModified / 1000); } catch (e) {} // keep the loaded value when wikis.js is unreadable
+    const text = serializeIndex(wikisMtime);
+    // shortcut: the write is not merged against a concurrent build.sh run — both derive from the same
+    // sources, so a lost write is recovered by the next one; add a read-merge if that ever bites
+    const w = await (await h.getFileHandle('data.js', { create: true })).createWritable();
+    await w.write(text);
+    await w.close();
+    groups.forEach(function (g) { // what we just wrote is the new baseline
+      g.built = g.pages;
+      if (g.live && g.live.source === 'data' && g.live.stamp > g.meta.dataMtime) { g.meta.dataMtime = g.live.stamp; g.meta.pages = g.pages.length; }
+    });
+    writeDirty = false; needOwnPick = false; writeErr = ''; writeAt = Math.floor(Date.now() / 1000);
+    window.SEARCH_BUILT_AT = writeAt; window.WIKIS_MTIME = wikisMtime;
+    el('builtLine').textContent = tr('builtAt') + ': ' + fmtDate(writeAt);
+  }
+  function serializeIndex(wikisMtime) { // build.sh's output shape exactly, so the two writers stay interchangeable
+    const j = JSON.stringify;
+    const metaParts = [], pageParts = [];
+    groups.forEach(function (g) {
+      metaParts.push('  ' + j({ name: g.meta.name, path: g.meta.path, open: g.meta.open, sourcePath: g.meta.sourcePath, dataMtime: g.meta.dataMtime, pages: g.pages.length }));
+      g.pages.forEach(function (p) {
+        pageParts.push('  ' + j({ wiki: g.meta.name, slug: p.slug, mtime: p.mtime, content: b64Utf8(p.src) }));
+      });
+    });
+    return '/* written by wiki-of-wikis live mode — a merged snapshot of the wikis, refreshed on the fly; re-run build.sh for the canonical build */\n'
+      + 'window.SEARCH_BUILT_AT=' + Math.floor(Date.now() / 1000) + ';\n'
+      + 'window.WIKIS_MTIME=' + wikisMtime + ';\n'
+      + (metaParts.length ? 'window.WIKIS_META=[\n' + metaParts.join(',\n') + '\n];\n' : 'window.WIKIS_META=[];\n')
+      + (pageParts.length ? 'window.PAGES_INDEXED=[\n' + pageParts.join(',\n') + '\n];\n' : 'window.PAGES_INDEXED=[];\n');
   }
 
   // ---------- init ----------
@@ -366,6 +509,7 @@
       const b = e.target.closest('[data-act]');
       if (!b) return;
       const act = b.dataset.act;
+      if (act === 'writeown') { writeOwn(); return; }
       if (act === 'rewalkall') {
         (async function () { for (const g of groups) if (g.live) await liveWalk(g, g.live.handle); })();
         return;
@@ -381,6 +525,7 @@
       if (isSearchShortcut(e, /mac/i.test(navigator.platform || ''))) { e.preventDefault(); el('q').focus(); el('q').select(); }
       else if (e.key === 'Escape' && !el('modal').classList.contains('hidden')) closeModal();
     });
+    window.addEventListener('focus', checkLive); // re-check the live folders when the tab regains focus — the wiki's refreshLive-on-focus [bare-metal-markdown-wiki/app.js:2409]
     if (CAN_LIVE) restoreLive(); // built results are already painted; remembered handles walk in behind them
   }
   init();
