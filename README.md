@@ -46,6 +46,10 @@ window.SEARCH = {
   "staleAfterDays": 30,   // warn when a wiki's snapshot is older than this
   "warningsEnabled": true // false silences staleness warnings entirely
 };
+window.SITE = {
+  "name": "wiki-of-wikis", // page title + header — personalize me
+  "logo": ""               // image next to index.html (e.g. "logo.png"), any URL, or a data: URI; "" = no logo
+};
 ```
 
 **Interface language** — optional `window.WIKI_UI` in `wikis.js`, same pattern as the wiki's
@@ -102,20 +106,17 @@ Chromium/Edge you can point a wiki at its **live folder** and the page keeps up 
 Checks happen on startup, when the tab regains focus, and on **↻** (re-walk this wiki; the modal
 also has re-walk-all and **forget** per wiki).
 
-**Writing `data.js` back.** When a wiki's data.js has advanced since the build, the modal's
-*live refresh* line offers **write data.js…** — the refreshed merged index is written to this
-tool's own `data.js`, in build.sh's exact format, debounced the same way the wiki mirrors its own
-folder. The first time you pick this tool's folder (once, then remembered); after that the write
-happens on the fly. A wiki rebuild therefore refreshes everyone opening the page from that
-folder — no `build.sh` run needed, though re-running it any time still gives the canonical build.
+**The refresh lives in memory.** The tool never writes anything back to disk — regenerating data
+files is the build's job, not this tool's. A refreshed index lasts for the session and is
+re-checked on every visit; run `build.sh` to persist a fresh snapshot for everyone.
 
 Handles are remembered in the browser (IndexedDB), so the next visit checks them again — Chrome
-may ask permission once per wiki per session; that's the API, not a bug. A failed walk or write
+may ask permission once per wiki per session; that's the API, not a bug. A failed walk
 leaves what was on screen in place and the modal says why. Live-sourced wikis are never flagged
 stale.
 
 Notes: the picker **cannot preselect a path** — you navigate to the folder yourself. The wiki
-folders are opened **read-only**; the only file the tool ever writes is its own `data.js`. Under
+folders are opened **read-only**; the tool writes nothing at all. Under
 `file://` the browser keeps one IndexedDB for all local pages, so two copies of this tool with
 same-named wikis share live folders — harmless, but know it.
 

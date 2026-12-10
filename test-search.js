@@ -27,7 +27,8 @@ function makePage(opts) {
   if (opts.liveWiki) entries.push([opts.liveWiki.name, path.join(FIX, 'wiki-b')]); // a 6th wiki whose live folder the test picks (or not)
   fs.writeFileSync(path.join(dir, 'wikis.js'), 'window.WIKIS = [\n'
     + entries.map(function (e) { return '  {"name": "' + e[0] + '", "path": ' + JSON.stringify(e[1]) + '}'; }).join(',\n')
-    + '\n];\nwindow.SEARCH = ' + JSON.stringify(search) + ';\n');
+    + '\n];\nwindow.SEARCH = ' + JSON.stringify(search) + ';\n'
+    + (opts.site ? 'window.SITE = ' + JSON.stringify(opts.site) + ';\n' : ''));
   if (!opts.noData) {
     const r = spawnSync(path.join(ROOT, 'build.sh'), [path.join(dir, 'wikis.js'), path.join(dir, 'data.js')], { encoding: 'utf8' });
     assert.equal(r.status, 0, 'fixture build failed: ' + r.stderr);
@@ -365,14 +366,14 @@ test('live: forgetting mid-walk drops the late result without errors', {
   assert.deepEqual(errs, [], 'no page errors: ' + errs.join('; '));
 });
 
-// ---------- live mode refreshing our own data.js (the wiki's mirror logic) ----------
+// ---------- live mode refreshing in memory (never writing anything back) ----------
 
 function liveDataJs(stamp) { // a wiki-shaped data.js: PAGES_BUILT_AT + PAGES_BUNDLED, build.sh conventions
   return 'window.PAGES_BUILT_AT=' + stamp + ';\nwindow.PAGES_BUNDLED=[\n'
     + '{"slug":"Home","mtime":1796130235,"content":"' + Buffer.from('# Fresh From Data\nfreshfromdatalive page\n').toString('base64') + '"}\n];\n';
 }
 
-test('live: a data.js newer than the build refreshes the index and offers to write data.js', {
+test('live: a data.js newer than the build refreshes the index, in memory only', {
   liveWiki: { name: 'LiveD', tree: { 'data.js': liveDataJs(Math.floor(Date.now() / 1000) + 86400) } },
 }, async function (page) {
   await page.click('#statusBtn');
@@ -382,51 +383,34 @@ test('live: a data.js newer than the build refreshes the index and offers to wri
   const modal = await page.textContent('#modalBody');
   assert.ok(modal.includes('data.js (live)'), 'source shows the fast path');
   assert.ok(modal.includes('1 of 6 wikis updated since the build'), 'refresh noted');
-  await page.waitForFunction(() => document.querySelector('[data-act="writeown"]')); // the button appears once the IDB check lands
-  assert.equal(await page.locator('[data-act="writeown"]').count(), 1, 'write offered');
+  assert.deepEqual(await page.evaluate(() => window.__writes || []), [], 'the tool never writes: refreshing stays in memory');
+  assert.equal(await page.locator('[data-act="writeown"]').count(), 0, 'no write offered');
 });
 
-test('live: writing data.js produces the build format, and a fresh page loads it back', {
-  liveWiki: { name: 'LiveD', tree: { 'data.js': liveDataJs(Math.floor(Date.now() / 1000) + 86400) } },
-}, async function (page, dir) {
-  await page.click('#statusBtn');
-  await page.locator('.wstatus', { hasText: 'LiveD' }).locator('button[data-act="pick"]').click();
-  await typeUntilHit(page, 'freshfromdatalive');
-  await page.waitForFunction(() => document.querySelector('[data-act="writeown"]'));
-  await page.click('[data-act="writeown"]'); // the fake picker routes ids starting with 't' to the tool's own folder
-  await page.waitForFunction(() => (window.__writes || []).length > 0);
-  const written = await page.evaluate(() => window.__writes[window.__writes.length - 1]);
-  assert.ok(written.includes('window.SEARCH_BUILT_AT='), 'build stamp');
-  assert.ok(written.includes('window.WIKIS_META=['), 'meta section');
-  const m = /window\.PAGES_INDEXED=\[([\s\S]*?)\n\];/.exec(written);
-  assert.ok(m, 'pages section');
-  const list = JSON.parse('[' + m[1] + ']');
-  const home = list.filter(function (p) { return p.wiki === 'LiveD' && p.slug === 'Home'; });
-  assert.equal(home.length, 1, 'the refreshed page is in there');
-  assert.ok(Buffer.from(home[0].content, 'base64').toString().includes('freshfromdatalive'), 'content round-trips');
-  assert.ok((await page.textContent('#modalBody')).includes('data.js rewritten'), 'modal says so');
-  // the real round trip: a brand-new page loads exactly this file
-  const dir2 = makePage({});
-  fs.writeFileSync(path.join(dir2, 'data.js'), written);
-  const p2 = await page.context().browser().newPage(); // the implicit context refuses newPage(); the browser is happy
-  try {
-    await p2.goto(pathToFileURL(path.join(dir2, 'index.html')).href);
-    await p2.fill('#q', 'freshfromdatalive');
-    assert.equal(await p2.locator('.hit').count(), 1, 'the written data.js loads and searches');
-  } finally { await p2.close(); }
-});
-
-test('live: a data.js older than the build changes nothing and writes nothing', {
+test('live: a data.js older than the build changes nothing', {
   liveWiki: { name: 'LiveO', tree: { 'data.js': liveDataJs(1700000000) } },
 }, async function (page) {
   await page.click('#statusBtn');
   await page.locator('.wstatus', { hasText: 'LiveO' }).locator('button[data-act="pick"]').click();
   await page.waitForFunction(() => document.getElementById('modalBody').textContent.includes('nothing newer'));
-  assert.equal(await page.locator('[data-act="writeown"]').count(), 0, 'no write offered');
   assert.ok((await page.textContent('#modalBody')).includes('up to date'), 'the refresh line says up to date');
   await page.keyboard.press('Escape');
   await page.fill('#q', 'walked');
   assert.ok((await page.locator('.group').count()) >= 1, 'the built entries are what they were');
+});
+
+// ---------- SITE: name + logo ----------
+
+test('SITE: name and logo personalize the page', { site: { name: 'Acme Wikis', logo: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E' } }, async function (page) {
+  assert.equal(await page.title(), 'Acme Wikis');
+  assert.equal((await page.textContent('#brand')).trim(), 'Acme Wikis');
+  assert.ok(await page.locator('#brandLogo').isVisible(), 'the logo shows');
+});
+
+test('SITE: unset keeps the default name and no logo', {}, async function (page) {
+  assert.equal(await page.title(), 'wiki-of-wikis');
+  assert.equal((await page.textContent('#brand')).trim(), 'wiki-of-wikis');
+  assert.ok(!(await page.locator('#brandLogo').isVisible()), 'no logo without config');
 });
 
 async function main() {

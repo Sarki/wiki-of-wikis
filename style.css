@@ -23,6 +23,7 @@ body {
 }
 header { max-width: 52rem; margin: 0 auto; } /* the search UI stays a comfortable width; the results below it run the full page */
 h1 { font-size: 1.15rem; margin: 0 0 .75rem; letter-spacing: .02em; }
+#brandLogo { height: 1.4em; vertical-align: -0.3em; margin-right: .3rem; }
 .searchrow { display: flex; gap: .5rem; align-items: center; }
 #q {
   flex: 1; padding: .55rem .75rem; font: inherit; color: inherit;
