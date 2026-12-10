@@ -51,9 +51,13 @@
     }
     return out + escapeHtml(text.slice(i));
   }
-  function snippet(t, q) { /* [app.js:861] */
+  function snippet(t, q) { // the matching line plus the line before and after — grep -B1 -A1 context; adapted from the wiki's flat slice [bare-metal-markdown-wiki/app.js:861] so results show real context
+    const lines = t.split('\n');
     const i = t.toLowerCase().indexOf(q);
-    return i < 0 ? t.slice(0, 120) : t.slice(Math.max(0, i - 40), i + 90);
+    if (i < 0) return lines.slice(0, 3).join('\n');
+    let off = 0, li = lines.length - 1;
+    for (let k = 0; k < lines.length; k++) { if (i < off + lines[k].length) { li = k; break; } off += lines[k].length + 1; }
+    return lines.slice(Math.max(0, li - 1), li + 2).join('\n');
   }
 
   // ---------- interface language ----------
@@ -134,7 +138,7 @@
       wiki: p.wiki, slug: p.slug, mtime: p.mtime || 0, src: text, // src rides along so live mode can re-serialize search-index.js
       crumb: (folder ? folder + ' / ' : '') + title,
       haystack: (title + ' ' + fm.body).toLowerCase(),
-      plain: fm.body.replace(/[#*`>\[\]_~]/g, ' ').replace(/\s+/g, ' '),
+      plain: fm.body.replace(/[#*`>\[\]_~]/g, ' ').split('\n').map(function (l) { return l.replace(/\s+/g, ' ').trim(); }).filter(Boolean).join('\n'), // lines kept, so snippet() can show context
     };
   }
   const PAGES = (window.PAGES_INDEXED || []).map(function (p) { return mkPage(p, b64toUtf8(p.content)); });

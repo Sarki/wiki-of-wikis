@@ -12,6 +12,7 @@
   --pill: light-dark(#eeeee9, #2a2b2e);
   --mark: light-dark(#ffe9a8, #7a5e00);
   --warn: light-dark(#b45309, #fbbf24);
+  --live: light-dark(#15803d, #4ade80); --livebg: light-dark(#e5f4e8, #16281c);
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
@@ -35,7 +36,7 @@ h1 { font-size: 1.15rem; margin: 0 0 .75rem; letter-spacing: .02em; }
   cursor: pointer; border-radius: .3rem;
 }
 .linklike:hover { color: var(--fg); }
-#liveBtn.on { color: var(--fg); font-weight: 600; } /* live mode on: the label stops being a dim hint */
+#liveBtn.on { color: var(--live); background: var(--livebg); border-radius: 999px; padding: .15rem .6rem; font-weight: 600; } /* live mode on: an unmistakable green pill; off = the dim link again */
 .builtline { display: block; margin: .5rem 0 0; font-size: .8rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .75rem 0 0; }
 .chip {
@@ -69,7 +70,7 @@ main { margin-top: 1.25rem; }
 }
 .hit:hover { border-color: var(--dim); }
 .crumb { display: block; font-weight: 600; }
-.snip { display: block; color: var(--dim); font-size: .85rem; overflow-wrap: anywhere; }
+.snip { display: block; color: var(--dim); font-size: .85rem; overflow-wrap: anywhere; white-space: pre-line; } /* the match line + its neighbours, one per line */
 mark { background: var(--mark); color: inherit; border-radius: .15rem; padding: 0 .1rem; }
 .modal {
   position: fixed; inset: 0; background: rgba(0, 0, 0, .45);

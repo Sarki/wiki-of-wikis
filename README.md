@@ -77,7 +77,8 @@ Per wiki, the build takes the first source that works:
 line — so it parses back with `JSON.parse`.
 
 On the page: substring search (no ranking, no fuzzy — enough at this scale), results grouped by
-wiki with `<mark>` highlighting and running the full page width, chips to toggle wikis, per-wiki
+wiki with `<mark>` highlighting — each hit shows the matching line **plus the line before and
+after** it (grep-style context) — and running the full page width, chips to toggle wikis, per-wiki
 collapse/expand (click a group header) plus **collapse all / expand all** above the results, a
 status modal (ⓘ / the "built at" line / every ⚠) with paths, sources, snapshot ages, and ⌘K /
 Ctrl+K to focus the search. The theme
@@ -97,9 +98,10 @@ hidden and everything else works as usual.
 The build's `search-index.js` is a snapshot — it goes stale the moment someone rebuilds a wiki.
 On Chromium/Edge the **live** button keeps it fresh on its own:
 
-1. Press **live** (next to the search box). The first time, pick **this tool's own folder** —
-   the one holding `index.html` and `search-index.js` — with write permission, once; the choice
-   is remembered.
+1. Press **live** (next to the search box). The button wears a **green pill** while the mode
+   runs — press it again to leave: the pill goes away and the checks stop. The first time, pick
+   **this tool's own folder** — the one holding `index.html` and `search-index.js` — with write
+   permission, once; the choice is remembered.
 2. The page then checks **every wiki in `wikis.js`**: it reads each wiki's own `data.js` over a
    plain `<script>` read (no folder picking per wiki, no handles per wiki), and whenever a
    wiki's snapshot is newer than what `search-index.js` holds, that wiki's pages replace its

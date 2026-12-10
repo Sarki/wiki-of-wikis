@@ -30,7 +30,7 @@ function makePage(opts) {
     w.dir = path.join(dir, 'wikis-' + w.name);
     fs.mkdirSync(w.dir, { recursive: true });
     entries.push([w.name, w.dir]);
-    fs.writeFileSync(path.join(w.dir, 'data.js'), liveDataJs(Math.floor(Date.now() / 1000) - 86400, 'BuiltOld', 'liveold built page\n'));
+    fs.writeFileSync(path.join(w.dir, 'data.js'), liveDataJs(Math.floor(Date.now() / 1000) - 86400, 'BuiltOld', w.text || 'liveold built page\n'));
   });
   fs.writeFileSync(path.join(dir, 'wikis.js'), 'window.WIKIS = [\n'
     + entries.map(function (e) { return '  {"name": "' + e[0] + '", "path": ' + JSON.stringify(e[1]) + '}'; }).join(',\n')
@@ -338,6 +338,24 @@ test('live: a denied write keeps the in-memory refresh and the modal says why', 
   await page.waitForFunction(() => document.getElementById('modalBody').textContent.includes('write permission needed'));
   await page.click('#statusBtn');
   assert.ok((await page.textContent('#modalBody')).includes('write permission needed'), 'modal asks for the gesture');
+});
+
+test('results: the snippet shows the line before and after the match', {
+  extraWikis: [{ name: 'Ctx', text: 'first line above\nthe router lives here\nlast line below\n' }],
+}, async function (page) {
+  await page.fill('#q', 'lives here');
+  const snip = await page.locator('.hit').first().locator('.snip').textContent();
+  assert.ok(snip.includes('first line above'), 'context line before: ' + snip);
+  assert.ok(snip.includes('the router lives here'), 'the match line: ' + snip);
+  assert.ok(snip.includes('last line below'), 'context line after: ' + snip);
+  assert.equal(await page.locator('.hit').first().locator('.snip mark').count(), 1, 'the match still marked');
+});
+
+test('live: the button shows and hides its on-state (green pill)', { fsa: {} }, async function (page) {
+  await page.click('#liveBtn');
+  assert.ok((await page.getAttribute('#liveBtn', 'class')).includes('on'), 'on while live mode runs');
+  await page.click('#liveBtn'); // clicking live again leaves the mode
+  assert.ok(!(await page.getAttribute('#liveBtn', 'class')).includes('on'), 'the pill goes away when off');
 });
 
 // ---------- SITE: name + logo ----------
