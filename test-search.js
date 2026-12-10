@@ -14,7 +14,7 @@ const ROOT = __dirname;
 const FIX = path.join(ROOT, 'test-fixtures');
 
 // Build a throwaway page: copies of the app + a wikis.js pointing at the fixtures (absolute paths,
-// so it works from a temp dir) + a fresh data.js. opts patch data.js after the build to fabricate
+// so it works from a temp dir) + a fresh search-index.js. opts patch it after the build to fabricate
 // staleness / edited-since-build / no-index states — tests never wait for real time to pass.
 function makePage(opts) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wow-page-'));
@@ -30,12 +30,12 @@ function makePage(opts) {
     + '\n];\nwindow.SEARCH = ' + JSON.stringify(search) + ';\n'
     + (opts.site ? 'window.SITE = ' + JSON.stringify(opts.site) + ';\n' : ''));
   if (!opts.noData) {
-    const r = spawnSync(path.join(ROOT, 'build.sh'), [path.join(dir, 'wikis.js'), path.join(dir, 'data.js')], { encoding: 'utf8' });
+    const r = spawnSync(path.join(ROOT, 'build.sh'), [path.join(dir, 'wikis.js'), path.join(dir, 'search-index.js')], { encoding: 'utf8' });
     assert.equal(r.status, 0, 'fixture build failed: ' + r.stderr);
-    let text = fs.readFileSync(path.join(dir, 'data.js'), 'utf8');
+    let text = fs.readFileSync(path.join(dir, 'search-index.js'), 'utf8');
     if (opts.staleDays) text = text.replace(/"dataMtime":\d+/g, '"dataMtime":' + (Math.floor(Date.now() / 1000) - opts.staleDays * 86400));
     if (opts.editedSince) text = text.replace(/window\.WIKIS_MTIME=\d+;/, 'window.WIKIS_MTIME=' + (Number(/window\.SEARCH_BUILT_AT=(\d+);/.exec(text)[1]) + 100) + ';');
-    fs.writeFileSync(path.join(dir, 'data.js'), text);
+    fs.writeFileSync(path.join(dir, 'search-index.js'), text);
   }
   return dir;
 }
@@ -267,7 +267,7 @@ test('wikis.js edited since the build: ⚠ in the modal', { editedSince: true },
 });
 
 // ---------- no index yet ----------
-test('no data.js: the page says to run the build', { noData: true }, async function (page) {
+test('no search index: the page says to run the build', { noData: true }, async function (page) {
   const t = await page.textContent('#results');
   assert.ok(t.includes('No search index yet'), t);
 });

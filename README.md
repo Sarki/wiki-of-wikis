@@ -16,7 +16,7 @@ Derived from bare-metal-markdown-wiki (GPLv2) — helpers are copied, not import
    Manual by design — no watcher, no scheduler. Re-run it whenever the wikis change.
 3. Open **`index.html`**.
 
-The build never touches `wikis.js`; it only writes `data.js` (generated — never hand-edit).
+The build never touches `wikis.js`; it only writes `search-index.js` (generated — never hand-edit).
 
 ## Settings — `wikis.js`
 
@@ -59,7 +59,7 @@ pack: `en` (the fallback). Add a language by adding a pack.
 ## How it works
 
 ```
-wikis.js ──build.sh/build.ps1──▶ data.js ──▶ index.html (wikis.js → data.js → app.js)
+wikis.js ──build.sh/build.ps1──▶ search-index.js ──▶ index.html (wikis.js → search-index.js → app.js)
 ```
 
 Per wiki, the build takes the first source that works:
@@ -71,7 +71,7 @@ Per wiki, the build takes the first source that works:
    Also the fallback for old wikis whose `data.js` won't parse.
 3. Neither → warn + skip.
 
-`data.js` carries `SEARCH_BUILT_AT`, `WIKIS_MTIME` (wikis.js mtime at build — the page flags
+`search-index.js` carries `SEARCH_BUILT_AT`, `WIKIS_MTIME` (wikis.js mtime at build — the page flags
 ⚠ "edited since build" when wikis.js is newer), per-wiki `WIKIS_META` and the merged
 `PAGES_INDEXED`. Output conventions match the wiki's: build stamp, quoted keys, one entry per
 line — so it parses back with `JSON.parse`.
@@ -94,7 +94,7 @@ hidden and everything else works as usual.
 
 ## Live folders (Chromium/Edge)
 
-The build's `data.js` is a snapshot — it goes stale the moment someone rebuilds a wiki. On
+The build's `search-index.js` is a snapshot — it goes stale the moment someone rebuilds a wiki. On
 Chromium/Edge you can point a wiki at its **live folder** and the page keeps up on its own:
 
 1. Open the status modal (ⓘ) and press **pick folder…** on the wiki's row.
@@ -123,7 +123,7 @@ same-named wikis share live folders — harmless, but know it.
 ## Tests
 
 ```sh
-node test-build.js     # build against test-fixtures/, assert data.js — no browser
+node test-build.js     # build against test-fixtures/, assert search-index.js — no browser
 node test-search.js    # page behaviour — needs: npm i && npx playwright install chromium
 ```
 
@@ -142,7 +142,7 @@ hook for the URL deriver.
 - **"no index.html at … — deep links will fail"** — set `"open"` in `wikis.js` for that wiki.
 - **⚠ on a chip** — that wiki's snapshot is older than `staleAfterDays`. Re-run the wiki's own
   build, then re-run this one.
-- **"No search index yet"** — `data.js` doesn't exist: run the build.
+- **"No search index yet"** — `search-index.js` doesn't exist: run the build.
 
 ### Manual checklist (before trusting it on real shares)
 

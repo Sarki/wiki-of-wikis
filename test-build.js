@@ -1,5 +1,5 @@
 'use strict';
-/* test-build.js — build against test-fixtures/ and assert data.js. Run: node test-build.js.
+/* test-build.js — build against test-fixtures/ and assert search-index.js. Run: node test-build.js.
    Exits non-zero on failure. Plain node, no framework, no browser — the wiki's harness style.
    Tests only ever build against test-fixtures/ and temp dirs, never a real share. */
 const { spawnSync } = require('node:child_process');
@@ -37,7 +37,7 @@ function statSec(f) { return Math.floor(fs.statSync(f).mtimeMs / 1000); }
 
 // ---------- the main fixture build ----------
 test('fixtures: one dead share must not kill the build (exit 0, warn+skip)', () => {
-  const out = path.join(tmp(), 'data.js');
+  const out = path.join(tmp(), 'search-index.js');
   const { res, text } = buildTo(path.join(FIX, 'wikis.js'), out);
   assert.equal(res.status, 0, 'exit status: ' + res.err);
   const { meta, pages } = parseArrays(text);
@@ -80,7 +80,7 @@ test('fixtures: one dead share must not kill the build (exit 0, warn+skip)', () 
 });
 
 test('reported age: the build report counts snapshot days exactly', () => {
-  const out = path.join(tmp(), 'data.js');
+  const out = path.join(tmp(), 'search-index.js');
   const { res } = buildTo(path.join(FIX, 'wikis.js'), out);
   assert.equal(res.status, 0, res.err);
   const built = Number(/window\.SEARCH_BUILT_AT=(\d+);/.exec(fs.readFileSync(out, 'utf8'))[1]);
@@ -107,20 +107,20 @@ test('URL derivation: nasty paths -> expected file:// URLs', () => {
 test('wikis.js: duplicate name is a hard fail naming it', () => {
   const dir = tmp();
   fs.writeFileSync(path.join(dir, 'wikis.js'), 'window.WIKIS = [\n  {"name": "X", "path": "./x"},\n  {"name": "X", "path": "./y"}\n];\n');
-  const res = run([path.join(dir, 'wikis.js'), path.join(dir, 'data.js')]);
+  const res = run([path.join(dir, 'wikis.js'), path.join(dir, 'search-index.js')]);
   assert.notEqual(res.status, 0);
   assert.match(res.err, /duplicate wiki name 'X'/);
 });
 test('wikis.js: malformed entry line is a hard fail naming the line', () => {
   const dir = tmp();
   fs.writeFileSync(path.join(dir, 'wikis.js'), 'window.WIKIS = [\n  {"name": "X"}\n];\n');
-  const res = run([path.join(dir, 'wikis.js'), path.join(dir, 'data.js')]);
+  const res = run([path.join(dir, 'wikis.js'), path.join(dir, 'search-index.js')]);
   assert.notEqual(res.status, 0);
   assert.match(res.err, /malformed entry line/);
   assert.ok(res.err.includes(':2:'), 'error carries the line number: ' + res.err);
 });
 test('wikis.js: missing file is a hard fail', () => {
-  const res = run([path.join(tmp(), 'nope.js'), path.join(tmp(), 'data.js')]);
+  const res = run([path.join(tmp(), 'nope.js'), path.join(tmp(), 'search-index.js')]);
   assert.notEqual(res.status, 0);
   assert.match(res.err, /no wikis file/);
 });
@@ -130,7 +130,7 @@ test('open: explicit override passes through untouched', () => {
   const dir = tmp();
   fs.writeFileSync(path.join(dir, 'wikis.js'),
     'window.WIKIS = [\n  {"name": "Hosted", "path": ' + JSON.stringify(FIX + '/wiki-b') + ', "open": "https://example.org/index.html"}\n];\n');
-  const out = path.join(dir, 'data.js');
+  const out = path.join(dir, 'search-index.js');
   const { res } = buildTo(path.join(dir, 'wikis.js'), out);
   assert.equal(res.status, 0, res.err);
   const { meta } = parseArrays(fs.readFileSync(out, 'utf8'));
@@ -139,7 +139,7 @@ test('open: explicit override passes through untouched', () => {
 test('empty WIKIS array builds cleanly', () => {
   const dir = tmp();
   fs.writeFileSync(path.join(dir, 'wikis.js'), 'window.WIKIS = [\n];\n');
-  const out = path.join(dir, 'data.js');
+  const out = path.join(dir, 'search-index.js');
   const { res } = buildTo(path.join(dir, 'wikis.js'), out);
   assert.equal(res.status, 0, res.err);
   const { meta, pages } = parseArrays(fs.readFileSync(out, 'utf8'));

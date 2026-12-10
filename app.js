@@ -1,4 +1,4 @@
-/* app.js — wiki-of-wikis: the search page. Plain script, loaded after wikis.js and data.js;
+/* app.js — wiki-of-wikis: the search page. Plain script, loaded after wikis.js and search-index.js;
    everything arrives as window.* globals — no modules, no framework, no network, no build step
    to use it. Helpers are copied (not imported) from the sibling repo bare-metal-markdown-wiki
    (GPLv2); the source line is noted at each copy, per AGENTS.md rule 5. */
@@ -120,7 +120,7 @@
   const warningsEnabled = CFG.warningsEnabled !== false; // false silences the age warnings entirely
 
   // ---------- index ----------
-  // data.js arrives via script tag: WIKIS_META + PAGES_INDEXED are already parsed arrays.
+  // search-index.js arrives via script tag: WIKIS_META + PAGES_INDEXED are already parsed arrays.
   // Title/H1/stem fallback + haystack/plain building adapt buildIndex [bare-metal-markdown-wiki/app.js:296].
   const META = window.WIKIS_META || [];
   function mkPage(p, text) { // one indexed page from {wiki, slug, mtime} + markdown text — title/H1/stem fallback + haystack/plain, the buildIndex logic [bare-metal-markdown-wiki/app.js:296]. Built and live pages go through the same door.
