@@ -1,0 +1,31 @@
+/* wikis.js — yours: the wikis to search, and the search settings. The build never touches this
+   file. Copy this template to wikis.js (wikis.js is gitignored — your paths stay on your machine),
+   edit it, then re-run the build (build.sh / build.bat / build.ps1).
+
+   Format contract (the build parses this file line by line, without a JS engine):
+   - one wiki per line inside the WIKIS array, strict JSON object, double quotes
+   - "name"  required, unique — the chip label, and the key live folders are remembered under
+   - "path"  required — the wiki ROOT: the folder holding its index.html, data.js and articles/
+   - "open"  optional — overrides the derived file:// URL; use it for http(s) hosts or odd layouts
+   - comments only on their own lines; no trailing commas; relative paths resolve against this
+     file's folder
+   - a dead path warns and skips that wiki — the build carries on with the rest */
+window.WIKIS = [
+   {"name": "wiki one", "path": "/path/to/your/first-wiki"},
+   {"name": "wiki two", "path": "/path/to/your/second-wiki"}
+   // {"name": "Ops", "path": "/srv/share/ops-wiki"},
+   // {"name": "Projects", "path": "\\\\nas\\projects-wiki", "open": "file://nas/projects-wiki/index.html"}
+];
+window.SEARCH = {
+  "maxResults": 200,      // cap on displayed results
+  "staleAfterDays": 30,   // warn when a wiki's snapshot is older than this
+  "warningsEnabled": true // false silences staleness warnings entirely (no rebuild needed)
+};
+window.SITE = {
+  "name": "wiki-of-wikis", // shown as the page title and the header — personalize me
+  "logo": "logo.svg"       // image next to this file (e.g. "logo.svg"), any URL, or a data: URI; "" = no logo
+};
+// window.WIKI_UI = { "language": "fr", "ui": { "collapseAll": "tout replier" }, "languages": { "xx": { } } };
+// interface language: built-in packs en + fr (fr wins when the browser speaks French — no setup needed).
+// language picks the pack (browser language if unset), ui overrides single strings,
+// languages carries your own packs — see README "Interface language"

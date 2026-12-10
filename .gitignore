@@ -1,2 +1,6 @@
 node_modules/
 /search-index.js
+# personal / internal: your real wiki list (copy wikis.js.example), and the design docs
+/wikis.js
+/implementation_plan.md
+/AGENTS.md

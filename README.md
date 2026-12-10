@@ -6,12 +6,12 @@ a result opens that page in that wiki's own `index.html#slug`, in a new tab. Sam
 [bare-metal-markdown-wiki](../bare-metal-markdown-wiki): the tool must never need infrastructure
 to be *used*.
 
-Derived from bare-metal-markdown-wiki (GPLv2) — helpers are copied, not imported. See
-`AGENTS.md` for the working rules and `implementation_plan.md` for the design.
+Derived from bare-metal-markdown-wiki (GPLv2) — helpers are copied, not imported.
 
 ## Quick start
 
-1. Edit **`wikis.js`** — one line per wiki (see *Settings* below).
+1. Copy **`wikis.js.example`** to **`wikis.js`** and edit it — one line per wiki (see *Settings*
+   below). `wikis.js` is gitignored on purpose: your real paths stay on your machine.
 2. Run the build: **`./build.sh`** (Linux/macOS) or **`build.bat`** / `build.ps1` (Windows).
    Manual by design — no watcher, no scheduler. Re-run it whenever the wikis change.
 3. Open **`index.html`**.
@@ -76,7 +76,8 @@ Per wiki, the build takes the first source that works:
    share. The wiki's own snapshot always wins over `articles/`, even when both exist; the
    staleness badge makes an old snapshot visible.
 2. **`<path>/articles/` exists** → walk it (`*.md`, slug = path minus `.md`, content base64).
-   Also the fallback for old wikis whose `data.js` won't parse.
+   Also the fallback for old wikis whose `data.js` won't parse. (Build only — live mode reads
+   just `data.js` and skips a wiki it cannot read.)
 3. Neither → warn + skip.
 
 `search-index.js` carries `SEARCH_BUILT_AT`, `WIKIS_MTIME` (wikis.js mtime at build — the page flags
