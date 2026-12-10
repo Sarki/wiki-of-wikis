@@ -80,6 +80,10 @@
         walkedLabel: 'walked',
         walking: 'walking…',
         pickFolder: 'pick folder…',
+        collapseAll: 'collapse all',
+        expandAll: 'expand all',
+        collapseGroup: 'collapse this wiki\'s results',
+        expandGroup: 'expand this wiki\'s results',
         rewalkTitle: 're-walk this wiki',
         rewalkAll: 're-walk all live folders',
         forget: 'forget',
@@ -177,27 +181,37 @@
     }
     let shown = 0, total = 0;
     const parts = [];
-    groups.forEach(function (g) {
+    groups.forEach(function (g, gi) {
       if (!g.on) return;
       const hits = g.pages.filter(function (p) { return p.haystack.indexOf(q) !== -1; });
       total += hits.length;
       if (!hits.length) return;
-      let html = '<section class="group"><h2>' + escapeHtml(g.meta.name) + ' <span class="count">' + hits.length + '</span>'
+      let html = '<section class="group' + (g.closed ? ' closed' : '') + '" data-i="' + gi + '"><h2>'
+        + '<button type="button" class="grouphdr" aria-expanded="' + !g.closed + '" title="' + escapeHtml(g.closed ? tr('expandGroup') : tr('collapseGroup')) + '">'
+        + '<span aria-hidden="true">' + (g.closed ? '▸' : '▾') + '</span> ' + escapeHtml(g.meta.name) + ' <span class="count">' + hits.length + '</span></button>'
         + (staleOf(g) ? '<button type="button" class="warnlink" title="' + escapeHtml(tr('staleTitle').replace('%1', staleAfterDays)) + '">⚠</button>' : '')
         + '</h2>';
-      hits.forEach(function (p) {
-        if (shown >= maxResults) return;
-        shown++;
-        html += '<a class="hit" href="' + escapeHtml(g.meta.open) + '#' + encodeURIComponent(p.slug) + '" target="_blank" rel="noopener">'
-          + '<span class="crumb">' + markHits(p.crumb, q) + '</span>'
-          + '<span class="snip">' + markHits(snippet(p.plain, q), q) + '</span></a>';
-      });
+      if (!g.closed) { // a collapsed group renders no hits: the DOM stays small and the state survives every re-render
+        html += '<div class="gitems">';
+        hits.forEach(function (p) {
+          if (shown >= maxResults) return;
+          shown++;
+          html += '<a class="hit" href="' + escapeHtml(g.meta.open) + '#' + encodeURIComponent(p.slug) + '" target="_blank" rel="noopener">'
+            + '<span class="crumb">' + markHits(p.crumb, q) + '</span>'
+            + '<span class="snip">' + markHits(snippet(p.plain, q), q) + '</span></a>';
+        });
+        html += '</div>';
+      }
       parts.push(html + '</section>');
     });
     let note = '';
     if (!total) note = '<p class="hint">' + escapeHtml(tr('noResults')) + '</p>';
-    else if (total > shown) note = '<p class="note">' + escapeHtml(tr('matchesNote').replace('%1', shown).replace('%2', total)) + '</p>';
-    box.innerHTML = parts.join('') + note;
+    else if (total > shown && shown) note = '<p class="note">' + escapeHtml(tr('matchesNote').replace('%1', shown).replace('%2', total)) + '</p>'; // no "showing 0 of N" when every group is collapsed
+    const tools = total ? '<div class="resultstools">'
+      + '<button type="button" class="linklike" data-all="collapse">' + escapeHtml(tr('collapseAll')) + '</button>'
+      + '<button type="button" class="linklike" data-all="expand">' + escapeHtml(tr('expandAll')) + '</button>'
+      + '</div>' : '';
+    box.innerHTML = tools + parts.join('') + note;
   }
   function renderModal() {
     const built = window.SEARCH_BUILT_AT || 0;
@@ -499,6 +513,20 @@
       const g = groups[+b.dataset.i];
       g.on = !g.on;
       b.setAttribute('aria-pressed', String(g.on));
+      renderResults();
+    });
+    el('results').addEventListener('click', function (e) { // collapse/expand: per wiki via the group header, or all at once
+      const all = e.target.closest('[data-all]');
+      if (all) {
+        const closed = all.dataset.all === 'collapse';
+        groups.forEach(function (g) { g.closed = closed; });
+        renderResults();
+        return;
+      }
+      const hdr = e.target.closest('.grouphdr');
+      if (!hdr) return;
+      const g = groups[+hdr.closest('.group').dataset.i];
+      g.closed = !g.closed;
       renderResults();
     });
     el('statusBtn').addEventListener('click', openModal);

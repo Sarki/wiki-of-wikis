@@ -169,6 +169,40 @@ test('maxResults cap: note says showing X of Y', { maxResults: 2 }, async functi
   assert.equal((await page.textContent('.note')).trim(), 'showing 2 of 4 matches');
 });
 
+test('layout: results run the page width, the search header stays comfortable', {}, async function (page) {
+  const dims = await page.evaluate(() => ({
+    vw: window.innerWidth,
+    main: Math.round(document.querySelector('main').getBoundingClientRect().width),
+    header: Math.round(document.querySelector('header').getBoundingClientRect().width),
+  }));
+  assert.ok(dims.main > dims.vw - 60, 'results nearly full width: ' + JSON.stringify(dims));
+  assert.ok(dims.header < 900, 'header stays a comfortable width: ' + JSON.stringify(dims));
+});
+
+test('results: per-wiki collapse/expand, and the state survives the next query', {}, async function (page) {
+  await page.fill('#q', 'page'); // A and B, two hits each
+  assert.equal(await page.locator('.hit').count(), 4);
+  await page.click('.group[data-i="0"] .grouphdr');
+  assert.equal(await page.getAttribute('.group[data-i="0"] .grouphdr', 'aria-expanded'), 'false');
+  assert.equal(await page.locator('.hit').count(), 2, "wiki A's hits hidden");
+  assert.ok((await page.textContent('.group[data-i="0"] h2')).includes('A'), 'the group header stays');
+  await page.click('.group[data-i="0"] .grouphdr');
+  assert.equal(await page.locator('.hit').count(), 4, 'expanded again');
+  await page.click('.group[data-i="0"] .grouphdr'); // collapse again, then a new query
+  await page.fill('#q', 'router'); // only A matches — collapsed, so nothing renders…
+  assert.equal(await page.locator('.group').count(), 1, 'the matching group is still there');
+  assert.equal(await page.locator('.hit').count(), 0, '…but stays collapsed');
+});
+
+test('results: collapse/expand all', {}, async function (page) {
+  await page.fill('#q', 'page');
+  await page.click('[data-all="collapse"]');
+  assert.equal(await page.locator('.hit').count(), 0, 'everything collapsed');
+  assert.equal(await page.locator('.grouphdr[aria-expanded="false"]').count(), 2, 'both headers say collapsed');
+  await page.click('[data-all="expand"]');
+  assert.equal(await page.locator('.hit').count(), 4, 'everything back');
+});
+
 test('Ctrl+K focuses the search box', {}, async function (page) {
   await page.keyboard.press('Control+K');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'q');

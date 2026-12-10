@@ -17,10 +17,11 @@
 :root[data-theme="dark"] { color-scheme: dark; }
 * { box-sizing: border-box; }
 body {
-  margin: 0 auto; padding: 1.5rem 1rem 3rem; max-width: 52rem;
+  margin: 0; padding: 1.5rem 1.25rem 3rem;
   background: var(--bg); color: var(--fg);
   font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
 }
+header { max-width: 52rem; margin: 0 auto; } /* the search UI stays a comfortable width; the results below it run the full page */
 h1 { font-size: 1.15rem; margin: 0 0 .75rem; letter-spacing: .02em; }
 .searchrow { display: flex; gap: .5rem; align-items: center; }
 #q {
@@ -50,7 +51,16 @@ main { margin-top: 1.25rem; }
 .group h2 {
   font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; color: var(--dim);
   border-bottom: 1px solid var(--line); padding-bottom: .3rem; margin: 0 0 .5rem;
+  display: flex; align-items: baseline; gap: .3rem;
 }
+.grouphdr {
+  display: flex; align-items: baseline; gap: .35rem; background: none; border: none; padding: 0;
+  font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer;
+}
+.grouphdr:hover { color: var(--fg); }
+.group.closed h2 { border-bottom: none; margin-bottom: 0; }
+.resultstools { display: flex; gap: .75rem; margin-bottom: .6rem; }
+.resultstools .linklike { font-size: .8rem; }
 .hit {
   display: block; padding: .45rem .6rem; margin: 0 0 .3rem; text-decoration: none; color: inherit;
   background: var(--card); border: 1px solid var(--line); border-radius: .5rem;

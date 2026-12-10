@@ -73,8 +73,10 @@ Per wiki, the build takes the first source that works:
 line — so it parses back with `JSON.parse`.
 
 On the page: substring search (no ranking, no fuzzy — enough at this scale), results grouped by
-wiki with `<mark>` highlighting, chips to toggle wikis, a status modal (ⓘ / the "built at" line /
-every ⚠) with paths, sources, snapshot ages, and ⌘K / Ctrl+K to focus the search. The theme
+wiki with `<mark>` highlighting and running the full page width, chips to toggle wikis, per-wiki
+collapse/expand (click a group header) plus **collapse all / expand all** above the results, a
+status modal (ⓘ / the "built at" line / every ⚠) with paths, sources, snapshot ages, and ⌘K /
+Ctrl+K to focus the search. The theme
 button (the wiki's System/Light/Dark icons) cycles **System → Light → Dark** and is remembered
 across sessions; by default the page follows the OS theme. Ages ("15 days ago", ⚠ badges) are
 measured against your browser's clock — keep the machine that builds and the machine that views
