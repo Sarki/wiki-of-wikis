@@ -276,9 +276,14 @@ test('wikis.js edited since the build: ⚠ in the modal', { editedSince: true },
 });
 
 // ---------- no index yet ----------
-test('no search index: the page says to run the build', { noData: true }, async function (page) {
+test('no search index: the page says to run the build, buttons still work', { noData: true }, async function (page) {
   const t = await page.textContent('#results');
   assert.ok(t.includes('No search index yet'), t);
+  await page.click('#statusBtn'); // without an index these used to be dead: init bailed before wiring them
+  assert.equal(await page.locator('#modal.hidden').count(), 0, 'the status button works');
+  await page.keyboard.press('Escape');
+  await page.click('#themeBtn');
+  assert.ok((await page.getAttribute('#themeBtn', 'title')).includes('Light'), 'the theme button works');
 });
 
 // ---------- live mode: script-tag reads of each wiki's data.js, one readwrite write-back ----------

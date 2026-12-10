@@ -402,12 +402,6 @@
     try { liveOn = localStorage.getItem('wow-live') === '1'; } catch (e) {}
     applyLiveBtn();
     if (CAN_LIVE && liveOn) liveGo(false); // scan on load; the write waits for permission (the modal says so, the button supplies the gesture)
-    if (window.PAGES_INDEXED === undefined && window.WIKIS_META === undefined) { // fresh clone: nothing built yet
-      el('results').innerHTML = '<p class="hint">' + escapeHtml(tr('noIndex')) + '</p>';
-      el('q').disabled = true;
-      return;
-    }
-    renderChips(); renderResults(); renderModal();
     el('q').addEventListener('input', renderResults);
     el('chips').addEventListener('click', function (e) {
       const b = e.target.closest('.chip');
@@ -449,6 +443,12 @@
       else if (e.key === 'Escape' && !el('modal').classList.contains('hidden')) closeModal();
     });
     window.addEventListener('focus', function () { if (CAN_LIVE && liveOn) liveGo(false); }); // re-check the wikis when the tab regains focus — the wiki's refreshLive-on-focus [bare-metal-markdown-wiki/app.js:2409]
+    if (window.PAGES_INDEXED === undefined && window.WIKIS_META === undefined) { // fresh clone: nothing built yet — every button above stays live, the hint says what to do
+      el('results').innerHTML = '<p class="hint">' + escapeHtml(tr('noIndex')) + '</p>';
+      el('q').disabled = true;
+      return;
+    }
+    renderChips(); renderResults(); renderModal();
   }
   init();
 })();
