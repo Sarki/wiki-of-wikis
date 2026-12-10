@@ -35,6 +35,7 @@ h1 { font-size: 1.15rem; margin: 0 0 .75rem; letter-spacing: .02em; }
   cursor: pointer; border-radius: .3rem;
 }
 .linklike:hover { color: var(--fg); }
+#liveBtn.on { color: var(--fg); font-weight: 600; } /* live mode on: the label stops being a dim hint */
 .builtline { display: block; margin: .5rem 0 0; font-size: .8rem; }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .75rem 0 0; }
 .chip {

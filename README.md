@@ -25,7 +25,7 @@ The single maintenance point. The page loads it directly, so `SEARCH` changes ne
 **Format contract** (the build parses the file line by line, without a JS engine):
 
 - one wiki per line inside the `WIKIS` array, **strict JSON object, double quotes**
-- `"name"` — required, unique: the chip label, and the key live folders would be remembered under
+- `"name"` — required, unique: the chip label
 - `"path"` — required: the wiki **root** — the folder holding its `index.html`, `data.js` and
   `articles/`. Relative paths resolve against the `wikis.js` folder. The build machine must see
   every path (that's your workstation; shares must be mounted).
@@ -92,33 +92,32 @@ Build mode works in **Firefox, Safari, Chrome, Edge**. The live-folder overlay n
 System Access API — **Chromium/Edge only**; on the other browsers the live buttons are simply
 hidden and everything else works as usual.
 
-## Live folders (Chromium/Edge)
+## Live mode (Chromium/Edge)
 
-The build's `search-index.js` is a snapshot — it goes stale the moment someone rebuilds a wiki. On
-Chromium/Edge you can point a wiki at its **live folder** and the page keeps up on its own:
+The build's `search-index.js` is a snapshot — it goes stale the moment someone rebuilds a wiki.
+On Chromium/Edge the **live** button keeps it fresh on its own:
 
-1. Open the status modal (ⓘ) and press **pick folder…** on the wiki's row.
-2. Pick the wiki's root folder — the one holding `data.js`, `articles/` and its `index.html`.
-3. The page reads that wiki's **own `data.js`** first (one file read — the same fast path the
-   build takes). When its stamp is newer than the last build, the refreshed pages replace that
-   wiki's built entries. Wikis without a readable `data.js` fall back to walking `articles/`.
+1. Press **live** (next to the search box). The first time, pick **this tool's own folder** —
+   the one holding `index.html` and `search-index.js` — with write permission, once; the choice
+   is remembered.
+2. The page then checks **every wiki in `wikis.js`**: it reads each wiki's own `data.js` over a
+   plain `<script>` read (no folder picking per wiki, no handles per wiki), and whenever a
+   wiki's snapshot is newer than what `search-index.js` holds, that wiki's pages replace its
+   built entries. A wiki whose `data.js` is missing or unparseable is skipped — its built
+   entries stay.
+3. If anything was newer, the refreshed merged index is written back to `search-index.js`, in
+   the build's exact format, so the next visit — and every reader of this folder — starts from
+   the fresh index. Re-running `build.sh` any time still gives the canonical build.
 
-Checks happen on startup, when the tab regains focus, and on **↻** (re-walk this wiki; the modal
-also has re-walk-all and **forget** per wiki).
+Checks happen when you press **live**, on startup if live mode was left on, and when the tab
+regains focus. The modal's *live refresh* line reports what happened (updated wikis, written
+back — or, when the browser refuses the write, "write permission needed", fixed by pressing
+**live** again).
 
-**The refresh lives in memory.** The tool never writes anything back to disk — regenerating data
-files is the build's job, not this tool's. A refreshed index lasts for the session and is
-re-checked on every visit; run `build.sh` to persist a fresh snapshot for everyone.
-
-Handles are remembered in the browser (IndexedDB), so the next visit checks them again — Chrome
-may ask permission once per wiki per session; that's the API, not a bug. A failed walk
-leaves what was on screen in place and the modal says why. Live-sourced wikis are never flagged
-stale.
-
-Notes: the picker **cannot preselect a path** — you navigate to the folder yourself. The wiki
-folders are opened **read-only**; the tool writes nothing at all. Under
-`file://` the browser keeps one IndexedDB for all local pages, so two copies of this tool with
-same-named wikis share live folders — harmless, but know it.
+Notes: the folder picker **cannot preselect a path** — you navigate to the tool's folder
+yourself. Chrome may ask permission once per session; that's the API, not a bug. Under
+`file://` the browser keeps one IndexedDB for all local pages, so two copies of this tool key
+their remembered folder by page folder — they never mix.
 
 ## Tests
 
@@ -149,8 +148,8 @@ hook for the URL deriver.
 - [ ] real shares: SMB/UNC paths, accented and spaced folder names — check the printed derived URLs
 - [ ] `build.ps1` parity: it mirrors `build.sh` but is only exercised on Windows
 - [ ] open `index.html` in Firefox and Safari
-- [ ] live folders (Chromium/Edge): pick a real wiki folder, reload, note the permission
-      re-prompts; then forget it and confirm the built entries come back
+- [ ] live mode (Chromium/Edge): press **live**, pick the tool's folder once, rebuild a wiki,
+      confirm the refresh and the `search-index.js` write-back; reload and confirm it sticks
 - [ ] build timing on a slow share (fast path should stay seconds)
 
 ## License

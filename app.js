@@ -20,6 +20,11 @@
     const bytes = Uint8Array.from(bin, function (c) { return c.charCodeAt(0); });
     return new TextDecoder('utf-8').decode(bytes);
   }
+  function b64Utf8(s) { /* [app.js:1032] */ // build.sh's base64 from the browser, in chunks: one apply() over a whole file blows the stack
+    const bytes = new TextEncoder().encode(s); let out = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) out += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(out);
+  }
   function intSetting(v, lo, hi, def) { return Math.min(hi, Math.max(lo, parseInt(v, 10) || def)); } // [app.js:93]
   function parseFrontmatter(src) { /* [app.js:249] */
     const tags = []; let title = ''; let body = src;
@@ -69,25 +74,21 @@
         sourceLabel: 'source',
         sourceData: 'data.js (snapshot)',
         sourceWalked: 'articles/ (walked)',
-        sourceLive: 'live folder (fresh)',
-        sourceLiveFailed: 'live walk failed — showing built entries',
-        liveDenied: 'permission denied',
-        walkedLabel: 'walked',
-        walking: 'walking…',
-        pickFolder: 'pick folder…',
+        sourceLiveData: 'data.js (live)',
+        refreshedLabel: 'refreshed',
         collapseAll: 'collapse all',
         expandAll: 'expand all',
         collapseGroup: 'collapse this wiki\'s results',
         expandGroup: 'expand this wiki\'s results',
-        rewalkTitle: 're-walk this wiki',
-        rewalkAll: 're-walk all live folders',
-        forget: 'forget',
-        forgetTitle: 'forget this live folder — back to the built entries',
-        sourceLiveData: 'data.js (live)',
-        sourceLiveIdle: 'live — nothing newer than the build',
+        liveBtn: 'live',
+        liveTitle: 'live mode: refresh from each wiki\'s data.js and keep search-index.js up to date — asks once where to write',
+        liveOnTitle: 'live mode on — click to turn off',
+        livePerm: 'write permission needed — click live to allow it',
         liveRefreshRow: 'live refresh',
         refreshedNote: '%1 of %2 wikis updated since the build',
         upToDate: 'up to date',
+        writtenNote: 'search-index.js rewritten',
+        writeFailed: 'write failed',
         builtLabel: 'built',
         daysAgo: '%1 days ago',
         today: 'today',
@@ -130,7 +131,7 @@
     if (!title) title = p.slug.split('/').pop().replace(/[-_]+/g, ' ').trim();
     const folder = p.slug.indexOf('/') !== -1 ? p.slug.slice(0, p.slug.lastIndexOf('/')) : '';
     return {
-      wiki: p.wiki, slug: p.slug, mtime: p.mtime || 0,
+      wiki: p.wiki, slug: p.slug, mtime: p.mtime || 0, src: text, // src rides along so live mode can re-serialize search-index.js
       crumb: (folder ? folder + ' / ' : '') + title,
       haystack: (title + ' ' + fm.body).toLowerCase(),
       plain: fm.body.replace(/[#*`>\[\]_~]/g, ' ').replace(/\s+/g, ' '),
@@ -139,12 +140,12 @@
   const PAGES = (window.PAGES_INDEXED || []).map(function (p) { return mkPage(p, b64toUtf8(p.content)); });
   const groups = META.map(function (m) {
     const built = PAGES.filter(function (p) { return p.wiki === m.name; });
-    return { meta: m, built: built, pages: built, on: true, live: null }; // live: null | { handle, pages, error, walking } — plan §7
+    return { meta: m, pages: built, on: true, liveStamp: 0 }; // liveStamp: stamp of the data.js a live scan used, 0 = never refreshed
   });
 
   const el = function (id) { return document.getElementById(id); };
-  const staleOf = function (g) { // a wiki whose entries come from a live folder is never stale (plan §7): fresh from disk beats any threshold
-    return warningsEnabled && !(g.live && g.live.pages) && (Date.now() / 1000 - (g.meta.dataMtime || 0)) > staleAfterDays * 86400;
+  const staleOf = function (g) { // a wiki a live scan refreshed past its build is fresh: fresh from disk beats any threshold
+    return warningsEnabled && !(g.liveStamp > (g.meta.dataMtime || 0)) && (Date.now() / 1000 - (g.meta.dataMtime || 0)) > staleAfterDays * 86400;
   };
   const fmtDate = function (sec) { return sec ? new Date(sec * 1000).toLocaleString() : '—'; };
   const daysAgoText = function (sec) {
@@ -204,68 +205,53 @@
       + '</div>' : '';
     box.innerHTML = tools + parts.join('') + note;
   }
+  function renderAll() { renderChips(); renderResults(); renderModal(); }
   function renderModal() {
     const built = window.SEARCH_BUILT_AT || 0;
     const wm = window.WIKIS_MTIME || 0;
     let liveRow = '';
-    if (CAN_LIVE && groups.some(function (g) { return g.live; })) {
-      const refreshed = groups.filter(function (g) { return g.live && g.live.source === 'data' && g.live.stamp > g.meta.dataMtime; }).length;
-      liveRow = '<dt>' + escapeHtml(tr('liveRefreshRow')) + '</dt><dd>'
-        + escapeHtml(refreshed ? tr('refreshedNote').replace('%1', refreshed).replace('%2', groups.length) : tr('upToDate')) + '</dd>';
+    if (CAN_LIVE && liveOn) {
+      const refreshed = groups.filter(function (g) { return g.liveStamp > (g.meta.dataMtime || 0); }).length;
+      let dd;
+      if (writeErr) dd = escapeHtml(tr('writeFailed')) + ' — ' + escapeHtml(writeErr);
+      else if (needPerm) dd = escapeHtml(tr('livePerm'));
+      else if (refreshed) dd = escapeHtml(tr('refreshedNote').replace('%1', refreshed).replace('%2', groups.length));
+      else if (writeAt) dd = escapeHtml(tr('writtenNote')) + ' ' + escapeHtml(fmtDate(writeAt));
+      else dd = escapeHtml(tr('upToDate'));
+      liveRow = '<dt>' + escapeHtml(tr('liveRefreshRow')) + '</dt><dd>' + dd + '</dd>';
     }
     let html = '<dl class="statusgrid">'
       + '<dt>' + escapeHtml(tr('builtAt')) + '</dt><dd>' + escapeHtml(fmtDate(built)) + '</dd>'
       + '<dt>' + escapeHtml(tr('wikisEdited')) + '</dt><dd>' + escapeHtml(fmtDate(wm))
       + (wm > built ? ' <span class="warnmark" title="' + escapeHtml(tr('editedSinceBuild')) + '">⚠</span>' : '') + '</dd>'
       + liveRow + '</dl>';
-    groups.forEach(function (g, gi) {
-      const m = g.meta, live = g.live;
-      let src;
-      if (live && live.pages && live.source === 'data') src = escapeHtml(tr('sourceLiveData'));
-      else if (live && live.pages) src = escapeHtml(tr('sourceLive'));
-      else if (live && live.error) src = escapeHtml(tr('sourceLiveFailed')) + (live.error ? ' — ' + escapeHtml(live.error) : '');
-      else if (live) src = escapeHtml(tr('sourceLiveIdle'));
-      else src = escapeHtml(m.sourcePath === 'data.js' ? tr('sourceData') : tr('sourceWalked'));
-      let age;
-      if (live && live.walking) age = '<dt>' + escapeHtml(tr('walkedLabel')) + '</dt><dd>' + escapeHtml(tr('walking')) + '</dd>';
-      else if (live && live.pages) {
-        const newest = live.source === 'data' ? live.stamp : g.pages.reduce(function (a, p) { return Math.max(a, p.mtime); }, 0);
-        age = '<dt>' + escapeHtml(tr('walkedLabel')) + '</dt><dd>' + escapeHtml(fmtDate(newest)) + ' · ' + daysAgoText(newest) + '</dd>';
-      } else age = '<dt>' + escapeHtml(tr('builtLabel')) + '</dt><dd>' + escapeHtml(fmtDate(m.dataMtime)) + ' · ' + daysAgoText(m.dataMtime) + '</dd>';
-      let acts = '';
-      if (CAN_LIVE) { // plan §7: the live UI is strictly additive — nothing here exists without the API
-        const abtn = function (act, label, title) {
-          return '<button type="button" class="linklike liveact" data-act="' + act + '" data-i="' + gi + '"'
-            + (title ? ' title="' + escapeHtml(title) + '"' : '') + '>' + escapeHtml(label) + '</button>';
-        };
-        acts = live
-          ? abtn('rewalk', '↻', tr('rewalkTitle')) + abtn('forget', tr('forget'), tr('forgetTitle'))
-          : abtn('pick', tr('pickFolder'));
-      }
+    groups.forEach(function (g) {
+      const m = g.meta;
+      const src = escapeHtml(g.liveStamp ? tr('sourceLiveData') : (m.sourcePath === 'data.js' ? tr('sourceData') : tr('sourceWalked')));
+      const age = g.liveStamp
+        ? '<dt>' + escapeHtml(tr('refreshedLabel')) + '</dt><dd>' + escapeHtml(fmtDate(g.liveStamp)) + ' · ' + daysAgoText(g.liveStamp) + '</dd>'
+        : '<dt>' + escapeHtml(tr('builtLabel')) + '</dt><dd>' + escapeHtml(fmtDate(m.dataMtime)) + ' · ' + daysAgoText(m.dataMtime) + '</dd>';
       html += '<div class="wstatus"><h3>' + escapeHtml(m.name)
         + (staleOf(g) ? ' <span class="warnmark" title="' + escapeHtml(tr('staleTitle').replace('%1', staleAfterDays)) + '">⚠</span>' : '')
         + '</h3><dl class="statusgrid">'
         + '<dt>' + escapeHtml(tr('pathLabel')) + '</dt><dd>' + escapeHtml(m.path) + '</dd>'
         + '<dt>' + escapeHtml(tr('sourceLabel')) + '</dt><dd>' + src + '</dd>'
         + age
-        + '</dl>'
-        + (acts ? '<div class="liveacts">' + acts + '</div>' : '')
-        + '</div>';
+        + '</dl></div>';
     });
-    if (CAN_LIVE && groups.some(function (g) { return g.live; })) {
-      html += '<div class="liveacts"><button type="button" class="linklike" data-act="rewalkall">↻ ' + escapeHtml(tr('rewalkAll')) + '</button></div>';
-    }
     el('modalBody').innerHTML = html;
   }
   function openModal() { el('modal').classList.remove('hidden'); el('modalClose').focus(); }
   function closeModal() { el('modal').classList.add('hidden'); }
 
-  // ---------- live folders (File System Access API — Chromium/Edge only; plan §7) ----------
-  // Strictly additive: every entry point checks CAN_LIVE, so Firefox/Safari never see a button.
-  // Read-only throughout (mode 'read'): this tool never writes to the wikis (AGENTS.md).
+  // ---------- live mode (File System Access API — Chromium/Edge only; plan §14) ----------
+  // Strictly additive: nothing here exists without the API. One folder is ever picked — this tool's
+  // own, readwrite, so a refreshed index can be written back to search-index.js. The wikis need no
+  // handle at all: their data.js is read over <script src="file://…"> tags (Chromium/Edge load
+  // file→file scripts — probed 2026-12-10), so there are no per-wiki pickers and no "live wikis".
   const CAN_LIVE = typeof showDirectoryPicker === 'function';
-  const IDB = { // handle persistence, pattern copied [bare-metal-markdown-wiki/app.js:1854]; DB name = repo name, record key = wiki name (plan §7).
-    db: null,   // under file:// one IndexedDB is shared machine-wide: two copies of this tool with same-named wikis share handles — fine, noted in README.
+  const IDB = { // handle persistence, pattern copied [bare-metal-markdown-wiki/app.js:1854]; DB name = repo name, record key = this page's folder (plan §14).
+    db: null,   // under file:// one IndexedDB is shared machine-wide: two copies of this tool key their handle by folder, so they never mix.
     open() {
       if (this.db) return Promise.resolve(this.db);
       return new Promise(function (res, rej) {
@@ -279,103 +265,103 @@
     async set(k, v) { const d = await this.open(); const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); },
     async del(k) { const d = await this.open(); const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); }
   };
-  async function kbUnder(h) { // copied, simplified [bare-metal-markdown-wiki/app.js:1942]: the picker points at the wiki folder — articles/ when there is one (the same folder build.sh walks), the folder itself otherwise
-    try { return await h.getDirectoryHandle('articles'); }
-    catch (e) { return h; }
-  }
-  async function walkKb(kb) { // every *.md under the KB folder; slug = path minus .md — the same shape build.sh's articles/ walk emits
-    const out = [];
-    async function rec(dir, prefix) {
-      for await (const e of dir.values()) {
-        if (e.kind === 'directory') { await rec(e, prefix + e.name + '/'); continue; }
-        if (!/\.md$/.test(e.name)) continue;
-        const f = await e.getFile();
-        out.push({ slug: prefix + e.name.slice(0, -3), text: (await f.text()).replace(/\r\n/g, '\n'), mtime: Math.floor(f.lastModified / 1000) });
-      }
-    }
-    await rec(kb, '');
-    return out;
-  }
-  async function readWikiData(h) { // the wiki's own data.js as it sits on the share: { stamp, pages }, or null when absent/unreadable/unparseable — the articles/ walk takes over. Parsing mirrors readSnapshotFile [bare-metal-markdown-wiki/app.js:1051] and build.sh's fast path, the legacy unquoted-keys fallback included
-    let text, fileMtime = 0;
-    try {
-      const f = await (await h.getFileHandle('data.js')).getFile();
-      fileMtime = Math.floor(f.lastModified / 1000);
-      text = await f.text();
-    } catch (e) { return null; }
-    const m = /window\.PAGES_BUNDLED\s*=\s*(\[[\s\S]*\]);?\s*$/.exec(text);
-    if (!m) return null;
-    let list;
-    try { list = JSON.parse(m[1]); }
-    catch (e) { // data.js built before the wiki could read itself back: its keys were unquoted then, which JSON refuses
-      list = []; const re = /\{\s*slug\s*:\s*"((?:[^"\\]|\\.)*)"\s*,\s*mtime\s*:\s*(\d+)\s*,\s*content\s*:\s*"([^"]*)"\s*\}/g; let e2;
-      while ((e2 = re.exec(m[1]))) { try { list.push({ slug: JSON.parse('"' + e2[1] + '"'), mtime: +e2[2], content: e2[3] }); } catch (e3) {} } // an entry that will not decode is left out
-      if (!list.length && !/^\s*\[\s*\]\s*$/.test(m[1])) return null; // entries this page cannot make sense of at all: not a file to trust
-    }
+  async function readWikiScript(url) { // one wiki's data.js over a script tag: capture the globals it sets, then drop them
+    if (!await loadScript(url + '?bust=' + Date.now())) return null; // the bust query defeats the file cache: a re-scan must see a rebuilt data.js
+    const stamp = window.PAGES_BUILT_AT, list = window.PAGES_BUNDLED;
+    delete window.PAGES_BUILT_AT; delete window.PAGES_BUNDLED; // one wiki's globals must not leak into the next load
+    if (!Array.isArray(list)) return null;
     const pages = [];
     list.forEach(function (p) { if (p && p.slug) pages.push({ slug: p.slug, mtime: p.mtime || 0, content: p.content || '' }); });
-    if (!pages.length) return null;
-    const s = /window\.PAGES_BUILT_AT\s*=\s*(\d+)/.exec(text);
-    return { stamp: s ? +s[1] : fileMtime, pages: pages };
+    return pages.length ? { stamp: +stamp || 0, pages: pages } : null; // legacy unquoted-keys data.js parses for free: a script tag runs it as JS
   }
-  function applyLive(g) { g.pages = (g.live && g.live.pages) ? g.live.pages : g.built; } // the live folder is the truth for its wiki; a failed walk leaves the built entries up
-  function renderAll() { renderChips(); renderResults(); renderModal(); }
-  async function liveWalk(g, h) { // permission → the wiki's data.js fast path, else the articles/ walk → replace this wiki's entries; any failure keeps what is on screen and notes why in the modal (plan §7)
-    const prev = g.live;
-    const st = { handle: h, pages: prev && prev.pages, error: '', walking: true, source: '', stamp: 0 }; // a re-walk failure keeps the last good live pages; a first-pick failure shows the built ones
-    g.live = st;
-    renderAll();
-    try {
-      let perm = await h.queryPermission({ mode: 'read' });
-      if (perm !== 'granted') perm = await h.requestPermission({ mode: 'read' }); // Chrome re-prompts once per wiki per session — inherent to the API, documented
-      if (perm === 'granted') {
-        const wd = await readWikiData(h); // the wiki's own data.js first: one file read, the same fast path build.sh takes
-        if (wd) {
-          st.source = 'data'; st.stamp = wd.stamp;
-          if (wd.stamp > g.meta.dataMtime) { // "updated its data.js since the last build" — the refreshed pages replace the built ones, in memory only
-            st.pages = wd.pages.map(function (p) { return mkPage({ wiki: g.meta.name, slug: p.slug, mtime: p.mtime }, b64toUtf8(p.content)); });
-          }
-        } else {
-          st.source = 'walk'; // no parseable data.js: the articles/ walk
-          const kb = await kbUnder(h);
-          st.pages = (await walkKb(kb)).map(function (p) { return mkPage({ wiki: g.meta.name, slug: p.slug, mtime: p.mtime }, p.text); });
-        }
-      } else st.error = tr('liveDenied');
-    } catch (e) {
-      st.error = String((e && e.message) || e);
-    }
-    st.walking = false;
-    if (g.live !== st) return; // forgotten or re-picked while walking: drop this result instead of writing over the newer state
-    applyLive(g);
-    renderAll();
+  function loadScript(src) { // append a <script> and resolve on load or error — the whole story of a file:// read
+    return new Promise(function (res) {
+      const s = document.createElement('script');
+      s.src = src; s.onload = function () { res(true); }; s.onerror = function () { res(false); };
+      document.head.appendChild(s);
+    });
   }
-  async function pickLive(g) {
-    // Chrome only accepts short token-ish ids (≤32 chars), so hash this wiki's name rather than
-    // slug it: the id makes the dialog reopen where this wiki last picked [bare-metal-markdown-wiki/app.js:1949–1952]
-    let hid = 7; for (const ch of g.meta.name) hid = (Math.imul(hid, 31) + ch.charCodeAt(0)) >>> 0;
-    let h;
-    try { h = await showDirectoryPicker({ mode: 'read', id: 'w' + hid.toString(36) }); }
-    catch (e) { return; } // the user cancelled: nothing changes
-    try { await IDB.set(g.meta.name, h); } catch (e) {} // storage refused: the walk still works for this session
-    await liveWalk(g, h);
-  }
-  async function forgetLive(g) {
-    try { await IDB.del(g.meta.name); } catch (e) {}
-    g.live = null;
-    applyLive(g);
-    renderAll();
-  }
-  async function restoreLive() { // plan §7: built results are already painted; now each remembered handle walks in turn, sequentially
-    if (!CAN_LIVE) return;
+  async function liveScan() { // every wiki in turn: a data.js newer than the build replaces its entries, in memory
+    let dirty = false;
     for (const g of groups) {
-      let h;
-      try { h = await IDB.get(g.meta.name); } catch (e) { continue; } // storage unavailable: stay on the built entries
-      if (h) await liveWalk(g, h);
+      const root = /index\.html$/.test(g.meta.open) ? g.meta.open.slice(0, -10) : null; // the wiki root = its open URL minus "index.html" (the build derived it; anything else is skipped)
+      if (!root) continue;
+      const wd = await readWikiScript(root + 'data.js');
+      if (wd && wd.stamp > (g.meta.dataMtime || 0)) {
+        g.pages = wd.pages.map(function (p) { return mkPage({ wiki: g.meta.name, slug: p.slug, mtime: p.mtime }, b64toUtf8(p.content)); });
+        g.liveStamp = wd.stamp;
+        dirty = true;
+      }
+    }
+    renderAll();
+    return dirty;
+  }
+
+  // ---------- writing search-index.js back (the one file the tool ever writes) ----------
+  // The wikis stay read-only (AGENTS.md): the scan reads them, and the only write is our own
+  // search-index.js in this tool's folder — the handle below, picked readwrite once, remembered.
+  const dirKey = 'self ' + location.pathname.replace(/[^/]*$/, ''); // file:// gives every local page one shared IndexedDB, so key the folder by this page's folder: two installs must not write over each other's search-index.js [bare-metal-markdown-wiki/app.js:1853]
+  let liveOn = false, writeBusy = false, writeAt = 0, writeErr = '', needPerm = false;
+  function liveStore(v) { try { localStorage.setItem('wow-live', v ? '1' : '0'); } catch (e) {} }
+  function applyLiveBtn() {
+    el('liveBtn').hidden = !CAN_LIVE;
+    el('liveBtn').textContent = tr('liveBtn');
+    el('liveBtn').classList.toggle('on', liveOn);
+    const t = liveOn ? tr('liveOnTitle') : tr('liveTitle');
+    el('liveBtn').title = t;
+    el('liveBtn').setAttribute('aria-label', t);
+  }
+  async function liveGo(gesture) { // scan everything; write the refreshed index when allowed to (gesture = the click may re-ask permission)
+    let h = null;
+    try { h = await IDB.get(dirKey); } catch (e) {}
+    if (!h) {
+      let hid = 7; for (const ch of dirKey) hid = (Math.imul(hid, 31) + ch.charCodeAt(0)) >>> 0; // Chrome only accepts short token-ish picker ids [bare-metal-markdown-wiki/app.js:1949–1952]
+      try { h = await showDirectoryPicker({ mode: 'readwrite', id: 't' + hid.toString(36) }); } catch (e) { return; } // cancelled: nothing changes
+      try { await IDB.set(dirKey, h); } catch (e) {} // storage refused: the scan still works for this session
+    }
+    needPerm = false; writeErr = '';
+    const dirty = await liveScan();
+    if (!dirty || writeBusy) { renderAll(); return; } // a write is landing; it serializes the latest state anyway
+    writeBusy = true;
+    try {
+      let perm = await h.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted' && gesture) perm = await h.requestPermission({ mode: 'readwrite' });
+      if (perm === 'granted') await writeIndex(h);
+      else needPerm = true; // no gesture available to re-ask: the button click will
+    } catch (e) {
+      writeErr = String((e && e.message) || e);
+    } finally {
+      writeBusy = false;
+      renderAll();
     }
   }
-  function checkLive() { // the focus path: re-check the handles already live, skipping while a walk is in flight
-    if (!CAN_LIVE || groups.some(function (g) { return g.live && g.live.walking; })) return;
-    groups.forEach(function (g) { if (g.live) liveWalk(g, g.live.handle); });
+  async function writeIndex(h) { // serialize the merged index and write <tool folder>/search-index.js — writeSnapshot's shape [bare-metal-markdown-wiki/app.js:1075]
+    let wikisMtime = window.WIKIS_MTIME || Math.floor(Date.now() / 1000);
+    try { wikisMtime = Math.floor((await (await h.getFileHandle('wikis.js')).getFile()).lastModified / 1000); } catch (e) {} // keep the loaded value when wikis.js is unreadable
+    const w = await (await h.getFileHandle('search-index.js', { create: true })).createWritable();
+    await w.write(serializeIndex(wikisMtime));
+    await w.close();
+    groups.forEach(function (g) { // what we just wrote is the new baseline
+      if (g.liveStamp > (g.meta.dataMtime || 0)) { g.meta.dataMtime = g.liveStamp; g.meta.pages = g.pages.length; }
+    });
+    writeAt = Math.floor(Date.now() / 1000);
+    window.SEARCH_BUILT_AT = writeAt; window.WIKIS_MTIME = wikisMtime;
+    el('builtLine').textContent = tr('builtAt') + ': ' + fmtDate(writeAt);
+  }
+  function serializeIndex(wikisMtime) { // build.sh's output shape exactly, so the two writers stay interchangeable
+    const j = JSON.stringify;
+    const metaParts = [], pageParts = [];
+    groups.forEach(function (g) {
+      metaParts.push('  ' + j({ name: g.meta.name, path: g.meta.path, open: g.meta.open, sourcePath: g.meta.sourcePath, dataMtime: g.meta.dataMtime, pages: g.pages.length }));
+      g.pages.forEach(function (p) {
+        pageParts.push('  ' + j({ wiki: g.meta.name, slug: p.slug, mtime: p.mtime, content: b64Utf8(p.src) }));
+      });
+    });
+    return '/* written by wiki-of-wikis live mode — a merged snapshot of the wikis, refreshed on the fly; re-run build.sh for the canonical build */\n'
+      + 'window.SEARCH_BUILT_AT=' + Math.floor(Date.now() / 1000) + ';\n'
+      + 'window.WIKIS_MTIME=' + wikisMtime + ';\n'
+      + (metaParts.length ? 'window.WIKIS_META=[\n' + metaParts.join(',\n') + '\n];\n' : 'window.WIKIS_META=[];\n')
+      + (pageParts.length ? 'window.PAGES_INDEXED=[\n' + pageParts.join(',\n') + '\n];\n' : 'window.PAGES_INDEXED=[];\n');
   }
 
   // ---------- init ----------
@@ -412,6 +398,10 @@
       applyTheme();
     });
     applyTheme();
+    // ---------- live mode: the button exists only with the API; a remembered "on" re-scans quietly ----------
+    try { liveOn = localStorage.getItem('wow-live') === '1'; } catch (e) {}
+    applyLiveBtn();
+    if (CAN_LIVE && liveOn) liveGo(false); // scan on load; the write waits for permission (the modal says so, the button supplies the gesture)
     if (window.PAGES_INDEXED === undefined && window.WIKIS_META === undefined) { // fresh clone: nothing built yet
       el('results').innerHTML = '<p class="hint">' + escapeHtml(tr('noIndex')) + '</p>';
       el('q').disabled = true;
@@ -445,27 +435,20 @@
     el('builtLine').addEventListener('click', openModal);
     el('modalClose').addEventListener('click', closeModal);
     el('modal').addEventListener('click', function (e) { if (e.target === el('modal')) closeModal(); });
-    el('modalBody').addEventListener('click', function (e) { // the live action buttons are re-rendered, so they delegate here
-      const b = e.target.closest('[data-act]');
-      if (!b) return;
-      const act = b.dataset.act;
-      if (act === 'rewalkall') {
-        (async function () { for (const g of groups) if (g.live) await liveWalk(g, g.live.handle); })();
-        return;
-      }
-      const g = groups[+b.dataset.i];
-      if (!g) return;
-      if (act === 'pick') pickLive(g);
-      else if (act === 'rewalk') liveWalk(g, g.live.handle);
-      else if (act === 'forget') forgetLive(g);
+    el('liveBtn').addEventListener('click', function () { // on: scan now (and re-ask permission); off: stop the focus re-scans
+      liveOn = !liveOn;
+      liveStore(liveOn);
+      writeErr = ''; needPerm = '';
+      applyLiveBtn();
+      renderAll();
+      if (liveOn) liveGo(true);
     });
     document.addEventListener('click', function (e) { if (e.target.closest('.warnlink')) openModal(); });
     document.addEventListener('keydown', function (e) {
       if (isSearchShortcut(e, /mac/i.test(navigator.platform || ''))) { e.preventDefault(); el('q').focus(); el('q').select(); }
       else if (e.key === 'Escape' && !el('modal').classList.contains('hidden')) closeModal();
     });
-    window.addEventListener('focus', checkLive); // re-check the live folders when the tab regains focus — the wiki's refreshLive-on-focus [bare-metal-markdown-wiki/app.js:2409]
-    if (CAN_LIVE) restoreLive(); // built results are already painted; remembered handles walk in behind them
+    window.addEventListener('focus', function () { if (CAN_LIVE && liveOn) liveGo(false); }); // re-check the wikis when the tab regains focus — the wiki's refreshLive-on-focus [bare-metal-markdown-wiki/app.js:2409]
   }
   init();
 })();
