@@ -69,7 +69,7 @@ main { margin-top: 1.25rem; }
 .hit {
   display: block; padding: .45rem .6rem; margin: 0 0 .3rem; text-decoration: none; color: inherit;
   background: var(--card); border: 1px solid var(--line); border-radius: .5rem;
-  border-left: 3px solid var(--hl); /* the wiki's color on every card, so hits stay with their group while scanning */
+  border-left: 2px solid var(--hl); /* the wiki's color on every card, so hits stay with their group while scanning */
 }
 .hit:hover { border-color: var(--dim); border-left-color: var(--hl); }
 .crumb { display: block; font-weight: 600; }
