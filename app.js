@@ -68,6 +68,7 @@
       en: {
         searchPlaceholder: 'Search pages…',
         focusKeys: '(%1 to focus)', // %1 = the platform's shortcut, filled at render (⌘K on mac, Ctrl+K elsewhere)
+        clearSearch: 'Clear search',
         chipsLabel: 'Wikis',
         hintEmpty: 'Type to search %1 pages across %2 wikis.',
         noResults: '— no results —',
@@ -108,6 +109,7 @@
       fr: {
         searchPlaceholder: 'Rechercher une page…', // [bare-metal-markdown-wiki/app.js fr.search]
         focusKeys: '(%1 pour se concentrer)',
+        clearSearch: 'Effacer la recherche', // [bare-metal-markdown-wiki/app.js fr.clearSearch]
         chipsLabel: 'Wikis',
         hintEmpty: 'Saisissez du texte pour chercher dans %1 pages de %2 wikis.',
         noResults: '— aucun résultat —', // [bare-metal-markdown-wiki/app.js fr.noResults]
@@ -256,6 +258,7 @@
     box.innerHTML = tools + parts.join('') + note;
   }
   function renderAll() { renderChips(); renderResults(); renderModal(); }
+  function syncClear() { el('clearBtn').classList.toggle('show', !!el('q').value); }
   function renderModal() {
     const built = window.SEARCH_BUILT_AT || 0;
     const wm = window.WIKIS_MTIME || 0;
@@ -423,6 +426,7 @@
     el('brand').textContent = siteName;
     if (typeof site.logo === 'string' && site.logo) { el('brandLogo').src = site.logo; el('brandLogo').hidden = false; } // an image next to index.html, any URL, or a data: URI — same semantics as the wiki's favicon
     el('q').placeholder = tr('searchPlaceholder') + ' ' + tr('focusKeys').replace('%1', /mac/i.test(navigator.platform || '') ? '⌘K' : 'Ctrl+K');
+    el('clearBtn').title = el('clearBtn').ariaLabel = tr('clearSearch');
     el('chips').setAttribute('aria-label', tr('chipsLabel'));
     el('statusBtn').title = tr('statusTitle');
     el('statusBtn').setAttribute('aria-label', tr('statusTitle'));
@@ -453,7 +457,11 @@
     try { liveOn = localStorage.getItem('wow-live') === '1'; } catch (e) {}
     applyLiveBtn();
     if (CAN_LIVE && liveOn) liveGo(false); // scan on load; the write waits for permission (the modal says so, the button supplies the gesture)
-    el('q').addEventListener('input', renderResults);
+    el('q').addEventListener('input', function () { syncClear(); renderResults(); });
+    el('clearBtn').addEventListener('click', function () { // house pattern [bare-metal-markdown-wiki/app.js:2439]: clear, re-render, refocus
+      el('q').value = ''; syncClear(); renderResults(); el('q').focus();
+    });
+    syncClear();
     el('chips').addEventListener('click', function (e) {
       const b = e.target.closest('.chip');
       if (!b) return;

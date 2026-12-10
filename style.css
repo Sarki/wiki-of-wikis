@@ -31,10 +31,20 @@ h1 { font-size: 1.15rem; margin: 0; letter-spacing: .02em; white-space: nowrap; 
 .headbtns { display: flex; gap: .5rem; align-items: center; padding-top: .6rem; }
 .searchcol { min-width: 0; width: min(60vw, 64rem, 100%); margin: 0 auto; } /* ~60% of the window, capped for ultrawides, never wider than its track (auto margins disable stretch, hence the explicit width) */
 #q {
-  width: 100%; padding: .55rem .75rem; font: inherit; color: inherit;
+  width: 100%; padding: .55rem 2rem .55rem .75rem; font: inherit; color: inherit;
   background: var(--card); border: 1px solid var(--line); border-radius: .5rem;
 }
 #q:focus-visible { outline: 2px solid var(--dim); outline-offset: 1px; }
+/* own ✕ button, pattern copied from bare-metal-markdown-wiki [style.css:264, app.js:901]: the native
+   type=search clear button only shows while the input is focused (Chromium) or not at all (Firefox) */
+.searchwrap { position: relative; }
+.clearbtn {
+  position: absolute; right: .35rem; top: 50%; transform: translateY(-50%);
+  display: none; border: none; background: none; color: var(--dim);
+  font-size: 1.05rem; line-height: 1; padding: .1rem .35rem; border-radius: .3rem; cursor: pointer;
+}
+.clearbtn.show { display: block; }
+.clearbtn:hover { color: var(--fg); }
 .linklike {
   background: none; border: none; padding: .2rem; font: inherit; color: var(--dim);
   cursor: pointer; border-radius: .3rem;

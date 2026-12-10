@@ -401,6 +401,18 @@ test('groups: each wiki gets its own stable hue', { extraWikis: [{ name: 'HueOne
   assert.equal(new Set(cardBorders).size, 2, 'each card\'s left edge wears its wiki\'s color');
 });
 
+test('the ✕ clear button shows with text in any browser, and clears + refocuses', {}, async function (page) {
+  assert.equal(await page.locator('#clearBtn.show').count(), 0, 'hidden while empty');
+  await page.fill('#q', 'wiki');
+  assert.ok(await page.locator('#clearBtn').isVisible(), 'visible with text');
+  await page.click('h1'); // blur: Chromium's native ✕ would vanish here — ours must not
+  assert.ok(await page.locator('#clearBtn').isVisible(), 'still visible after blur');
+  await page.click('#clearBtn');
+  assert.equal(await page.inputValue('#q'), '', 'value cleared');
+  assert.equal(await page.locator('#clearBtn.show').count(), 0, 'hidden again');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'q', 'focus returned to the input');
+});
+
 // ---------- SITE: name + logo ----------
 
 test('SITE: name and logo personalize the page', { site: { name: 'Acme Wikis', logo: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E' } }, async function (page) {
