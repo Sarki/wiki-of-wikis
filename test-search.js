@@ -381,6 +381,14 @@ test('i18n: a pack and overrides translate the interface, en fills the gaps', {
   assert.equal(await page.getAttribute('#chips', 'aria-label'), 'Wikis', 'a key with no de entry falls back to en');
 });
 
+test('i18n: a French browser gets the built-in fr pack with no WIKI_UI at all', { locale: 'fr-FR' }, async function (page) {
+  assert.equal(await page.getAttribute('#q', 'placeholder'), 'Rechercher une page…');
+  await page.click('#statusBtn');
+  assert.equal(await page.textContent('#modalClose'), 'Fermer');
+  assert.ok((await page.textContent('#modalBody')).includes('Index de recherche généré'), 'the whole modal is French');
+  await page.keyboard.press('Escape');
+});
+
 // ---------- SITE: name + logo ----------
 
 test('SITE: name and logo personalize the page', { site: { name: 'Acme Wikis', logo: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E' } }, async function (page) {
@@ -400,7 +408,7 @@ async function main() {
   let pass = 0, fail = 0;
   for (const t of tests) {
     const dir = makePage(t.opts);
-    const page = await browser.newPage(t.opts.locale ? { locale: t.opts.locale } : {});
+    const page = await browser.newPage({ locale: t.opts.locale || 'en-US' }); // pin the locale: the container's default is French, and fr is a built-in pack now — locale-dependent assertions must opt in
     try {
       // headless chromium exposes showDirectoryPicker natively, so "no API" has to be simulated:
       // shadow it with undefined, exactly the Firefox/Safari shape the app's feature check sees

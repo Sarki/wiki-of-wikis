@@ -100,6 +100,45 @@
         themeTitle: 'Theme: %1 (click for %2)', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark', // strings as in bare-metal-markdown-wiki/app.js:118
         noIndex: 'No search index yet — run the build (build.sh or build.bat), then reload this page.',
       },
+      // fr: placeholder/theme/noResults copied verbatim from the wiki's fr pack [bare-metal-markdown-wiki/app.js, GPLv2];
+      // the rest translated 2026-12-10. To add another language: copy the en key list below, translate the
+      // values, keep the keys — and register it in wikis.js: window.WIKI_UI = { language: 'xx', languages: { xx: {…} } }
+      // (a partial pack is fine; missing keys fall back to en).
+      fr: {
+        searchPlaceholder: 'Rechercher une page…', // [bare-metal-markdown-wiki/app.js fr.search]
+        chipsLabel: 'Wikis',
+        hintEmpty: 'Saisissez du texte pour chercher dans %1 pages de %2 wikis.',
+        noResults: '— aucun résultat —', // [bare-metal-markdown-wiki/app.js fr.noResults]
+        matchesNote: 'affichage de %1 sur %2 résultats',
+        statusTitle: 'État de la recherche',
+        builtAt: 'Index de recherche généré',
+        wikisEdited: 'wikis.js modifié pour la dernière fois',
+        editedSinceBuild: 'modifié depuis la génération — relancez la build',
+        pathLabel: 'chemin',
+        sourceLabel: 'source',
+        sourceData: 'data.js (instantané)',
+        sourceWalked: 'articles/ (parcouru)',
+        sourceLiveData: 'data.js (en direct)',
+        refreshedLabel: 'actualisé',
+        collapseAll: 'tout replier',
+        expandAll: 'tout déplier',
+        collapseGroup: 'replier les résultats de ce wiki',
+        expandGroup: 'déplier les résultats de ce wiki',
+        liveBtn: 'direct',
+        liveTitle: 'mode en direct : Actualise depuis le data.js de chaque wiki et garde search-index.js à jour — demande une fois où écrire',
+        liveOnTitle: 'mode en direct activé — cliquez pour le désactiver',
+        livePerm: 'autorisation d\'écriture requise — cliquez sur direct pour l\'accorder',
+        liveRefreshRow: 'actualisation en direct',
+        refreshedNote: '%1 wikis mis à jour depuis la génération',
+        upToDate: 'à jour',
+        writtenNote: 'search-index.js réécrit',
+        writeFailed: 'l\'écriture a échoué',
+        builtLabel: 'généré',
+        staleTitle: 'l\'instantané a plus de %1 jours',
+        close: 'Fermer',
+        themeTitle: 'Thème : %1 (cliquer pour %2)', themeSystem: 'Système', themeLight: 'Clair', themeDark: 'Sombre', // [bare-metal-markdown-wiki/app.js fr.theme*]
+        noIndex: 'Pas encore d\'index de recherche — lancez la build (build.sh ou build.bat), puis rechargez cette page.',
+      },
     };
   }
   function tr(k) { // the word for key k: WIKI_UI.ui (wikis.js) wins, then the pack for the configured/browser language, then en
