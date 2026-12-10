@@ -94,8 +94,6 @@
         writtenNote: 'search-index.js rewritten',
         writeFailed: 'write failed',
         builtLabel: 'built',
-        daysAgo: '%1 days ago',
-        today: 'today',
         staleTitle: 'snapshot is older than %1 days',
         close: 'Close',
         themeTitle: 'Theme: %1 (click for %2)', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark', // strings as in bare-metal-markdown-wiki/app.js:118
@@ -151,10 +149,11 @@
   const staleOf = function (g) { // a wiki a live scan refreshed past its build is fresh: fresh from disk beats any threshold
     return warningsEnabled && !(g.liveStamp > (g.meta.dataMtime || 0)) && (Date.now() / 1000 - (g.meta.dataMtime || 0)) > staleAfterDays * 86400;
   };
-  const fmtDate = function (sec) { return sec ? new Date(sec * 1000).toLocaleString() : '—'; };
+  const fmtDate = function (sec) { return sec ? new Date(sec * 1000).toLocaleString() : '—'; }; // no locale/options: the system's, like the wiki's dates
+  const rtf = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' }); // ages in words follow the system locale too ("yesterday", "il y a 3 jours"…)
   const daysAgoText = function (sec) {
     const d = Math.floor((Date.now() / 1000 - sec) / 86400);
-    return d < 1 ? tr('today') : escapeHtml(tr('daysAgo').replace('%1', d));
+    return escapeHtml(rtf.format(-d, 'day'));
   };
 
   // ---------- render ----------

@@ -253,7 +253,7 @@ test('status modal: build info, per-wiki path and source, Esc closes', {}, async
   assert.equal(await page.locator('#modal.hidden').count(), 1, 'Esc closes');
 });
 
-test('stale snapshots: ⚠ on chip and in the modal, title explains the threshold', { staleDays: 45 }, async function (page) {
+test('stale snapshots: ⚠ on chip and in the modal, title explains the threshold', { staleDays: 45, locale: 'en-US' }, async function (page) {
   const chip = await page.innerHTML('.chip[data-i="0"]');
   assert.ok(chip.includes('⚠'), 'chip carries the badge');
   const title = await page.getAttribute('.chip[data-i="0"]', 'title'); // the attribute lives on the button, not in its innerHTML
@@ -358,6 +358,13 @@ test('live: the button shows and hides its on-state (green pill)', { fsa: {} }, 
   assert.ok(!(await page.getAttribute('#liveBtn', 'class')).includes('on'), 'the pill goes away when off');
 });
 
+test('relative ages follow the system locale, not a fixed English string', { staleDays: 45, locale: 'fr-FR' }, async function (page) {
+  await page.click('#statusBtn');
+  const body = await page.textContent('#modalBody');
+  assert.ok(body.includes('il y a 45 jours'), 'French relative age: ' + body.slice(0, 240));
+  assert.ok(!body.includes('45 days ago'), 'no English leak');
+});
+
 // ---------- SITE: name + logo ----------
 
 test('SITE: name and logo personalize the page', { site: { name: 'Acme Wikis', logo: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E' } }, async function (page) {
@@ -377,7 +384,7 @@ async function main() {
   let pass = 0, fail = 0;
   for (const t of tests) {
     const dir = makePage(t.opts);
-    const page = await browser.newPage();
+    const page = await browser.newPage(t.opts.locale ? { locale: t.opts.locale } : {});
     try {
       // headless chromium exposes showDirectoryPicker natively, so "no API" has to be simulated:
       // shadow it with undefined, exactly the Firefox/Safari shape the app's feature check sees

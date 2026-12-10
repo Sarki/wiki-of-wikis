@@ -85,7 +85,8 @@ Ctrl+K to focus the search. The theme
 button (the wiki's System/Light/Dark icons) cycles **System → Light → Dark** and is remembered
 across sessions; by default the page follows the OS theme. Ages ("15 days ago", ⚠ badges) are
 measured against your browser's clock — keep the machine that builds and the machine that views
-in sync and they stay honest.
+in sync and they stay honest. Date formats and the age wording ("yesterday", "il y a 3 jours")
+follow your system locale.
 
 ## Browsers
 
