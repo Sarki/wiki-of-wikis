@@ -74,6 +74,7 @@ mark { background: var(--mark); color: inherit; border-radius: .15rem; padding: 
 .statusgrid { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .9rem; margin: 0; font-size: .85rem; }
 .statusgrid dt { color: var(--dim); }
 .statusgrid dd { margin: 0; overflow-wrap: anywhere; }
+.liveacts { margin-top: .35rem; display: flex; gap: .5rem; }
 #modalClose { margin-top: 1rem; padding: .35rem .9rem; font: inherit; cursor: pointer; border-radius: .4rem; border: 1px solid var(--line); background: var(--card); color: inherit; }
 /* theme icons: copied from bare-metal-markdown-wiki/style.css:383–385 — the button wears the icon of its current data-theme */
 .theme-btn svg { display: none; }

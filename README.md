@@ -82,9 +82,31 @@ in sync and they stay honest.
 
 ## Browsers
 
-Build mode works in **Firefox, Safari, Chrome, Edge**. The live-folder overlay from the plan
-(File System Access API, Chromium/Edge only) is **not implemented yet** — the button simply won't
-exist until it is.
+Build mode works in **Firefox, Safari, Chrome, Edge**. The live-folder overlay needs the File
+System Access API — **Chromium/Edge only**; on the other browsers the live buttons are simply
+hidden and everything else works as usual.
+
+## Live folders (Chromium/Edge)
+
+The build's `data.js` is a snapshot — it goes stale the moment someone edits a wiki. On
+Chromium/Edge you can point a wiki at its **live folder** and the page reads it straight from
+disk instead:
+
+1. Open the status modal (ⓘ) and press **pick folder…** on the wiki's row.
+2. Pick the wiki's root folder — the one holding `articles/` (and its `index.html`).
+3. The page walks its `*.md` files and **replaces that wiki's built entries** when the walk
+   finishes. Live-sourced wikis are never flagged stale.
+
+The handle is remembered in the browser (IndexedDB), so the next visit walks the folder again on
+startup — Chrome may ask permission once per wiki per session; that's the API, not a bug. The
+modal offers **↻** (re-walk this wiki), **forget** (drop the handle, back to built entries) and,
+once anything is live, a re-walk-all. A failed walk (denied, folder gone) leaves the built
+entries in place and the modal says why.
+
+Notes: the picker **cannot preselect a path** — you navigate to the wiki folder yourself. The
+folder is opened **read-only**; the tool never writes to your wikis. Under `file://` the browser
+keeps one IndexedDB for all local pages, so two copies of this tool with same-named wikis share
+live folders — harmless, but know it.
 
 ## Tests
 
@@ -115,6 +137,8 @@ hook for the URL deriver.
 - [ ] real shares: SMB/UNC paths, accented and spaced folder names — check the printed derived URLs
 - [ ] `build.ps1` parity: it mirrors `build.sh` but is only exercised on Windows
 - [ ] open `index.html` in Firefox and Safari
+- [ ] live folders (Chromium/Edge): pick a real wiki folder, reload, note the permission
+      re-prompts; then forget it and confirm the built entries come back
 - [ ] build timing on a slow share (fast path should stay seconds)
 
 ## License

@@ -69,6 +69,16 @@
         sourceLabel: 'source',
         sourceData: 'data.js (snapshot)',
         sourceWalked: 'articles/ (walked)',
+        sourceLive: 'live folder (fresh)',
+        sourceLiveFailed: 'live walk failed — showing built entries',
+        liveDenied: 'permission denied',
+        walkedLabel: 'walked',
+        walking: 'walking…',
+        pickFolder: 'pick folder…',
+        rewalkTitle: 're-walk this wiki',
+        rewalkAll: 're-walk all live folders',
+        forget: 'forget',
+        forgetTitle: 'forget this live folder — back to the built entries',
         builtLabel: 'built',
         daysAgo: '%1 days ago',
         today: 'today',
@@ -104,27 +114,28 @@
   // data.js arrives via script tag: WIKIS_META + PAGES_INDEXED are already parsed arrays.
   // Title/H1/stem fallback + haystack/plain building adapt buildIndex [bare-metal-markdown-wiki/app.js:296].
   const META = window.WIKIS_META || [];
-  const PAGES = [];
-  (window.PAGES_INDEXED || []).forEach(function (p) {
-    const fm = parseFrontmatter(b64toUtf8(p.content));
+  function mkPage(p, text) { // one indexed page from {wiki, slug, mtime} + markdown text — title/H1/stem fallback + haystack/plain, the buildIndex logic [bare-metal-markdown-wiki/app.js:296]. Built and live pages go through the same door.
+    const fm = parseFrontmatter(text);
     let title = fm.title;
     if (!title) { const h1 = fm.body.match(/^#\s+(.+)$/m); title = h1 ? h1[1].trim() : ''; }
     if (!title) title = p.slug.split('/').pop().replace(/[-_]+/g, ' ').trim();
     const folder = p.slug.indexOf('/') !== -1 ? p.slug.slice(0, p.slug.lastIndexOf('/')) : '';
-    PAGES.push({
-      wiki: p.wiki, slug: p.slug,
+    return {
+      wiki: p.wiki, slug: p.slug, mtime: p.mtime || 0,
       crumb: (folder ? folder + ' / ' : '') + title,
       haystack: (title + ' ' + fm.body).toLowerCase(),
       plain: fm.body.replace(/[#*`>\[\]_~]/g, ' ').replace(/\s+/g, ' '),
-    });
-  });
+    };
+  }
+  const PAGES = (window.PAGES_INDEXED || []).map(function (p) { return mkPage(p, b64toUtf8(p.content)); });
   const groups = META.map(function (m) {
-    return { meta: m, pages: PAGES.filter(function (p) { return p.wiki === m.name; }), on: true };
+    const built = PAGES.filter(function (p) { return p.wiki === m.name; });
+    return { meta: m, built: built, pages: built, on: true, live: null }; // live: null | { handle, pages, error, walking } — plan §7
   });
 
   const el = function (id) { return document.getElementById(id); };
-  const staleOf = function (m) { // live-sourced wikis would be exempt; until then the snapshot age is all there is
-    return warningsEnabled && (Date.now() / 1000 - (m.dataMtime || 0)) > staleAfterDays * 86400;
+  const staleOf = function (g) { // a wiki whose entries come from a live folder is never stale (plan §7): fresh from disk beats any threshold
+    return warningsEnabled && !(g.live && g.live.pages) && (Date.now() / 1000 - (g.meta.dataMtime || 0)) > staleAfterDays * 86400;
   };
   const fmtDate = function (sec) { return sec ? new Date(sec * 1000).toLocaleString() : '—'; };
   const daysAgoText = function (sec) {
@@ -135,7 +146,7 @@
   // ---------- render ----------
   function renderChips() {
     el('chips').innerHTML = groups.map(function (g, i) {
-      const stale = staleOf(g.meta);
+      const stale = staleOf(g);
       return '<button type="button" class="chip" data-i="' + i + '" aria-pressed="' + g.on + '"'
         + (stale ? ' title="' + escapeHtml(tr('staleTitle').replace('%1', staleAfterDays)) + '"' : '') + '>'
         + escapeHtml(g.meta.name) + ' <span class="count">' + g.pages.length + '</span>'
@@ -146,7 +157,8 @@
     const q = el('q').value.trim().toLowerCase();
     const box = el('results');
     if (!q) {
-      box.innerHTML = '<p class="hint">' + escapeHtml(tr('hintEmpty').replace('%1', PAGES.length).replace('%2', groups.length)) + '</p>';
+      const n = groups.reduce(function (a, g) { return a + g.pages.length; }, 0); // effective count: live folders may have replaced built entries
+      box.innerHTML = '<p class="hint">' + escapeHtml(tr('hintEmpty').replace('%1', n).replace('%2', groups.length)) + '</p>';
       return;
     }
     let shown = 0, total = 0;
@@ -157,7 +169,7 @@
       total += hits.length;
       if (!hits.length) return;
       let html = '<section class="group"><h2>' + escapeHtml(g.meta.name) + ' <span class="count">' + hits.length + '</span>'
-        + (staleOf(g.meta) ? '<button type="button" class="warnlink" title="' + escapeHtml(tr('staleTitle').replace('%1', staleAfterDays)) + '">⚠</button>' : '')
+        + (staleOf(g) ? '<button type="button" class="warnlink" title="' + escapeHtml(tr('staleTitle').replace('%1', staleAfterDays)) + '">⚠</button>' : '')
         + '</h2>';
       hits.forEach(function (p) {
         if (shown >= maxResults) return;
@@ -180,20 +192,128 @@
       + '<dt>' + escapeHtml(tr('builtAt')) + '</dt><dd>' + escapeHtml(fmtDate(built)) + '</dd>'
       + '<dt>' + escapeHtml(tr('wikisEdited')) + '</dt><dd>' + escapeHtml(fmtDate(wm))
       + (wm > built ? ' <span class="warnmark" title="' + escapeHtml(tr('editedSinceBuild')) + '">⚠</span>' : '') + '</dd></dl>';
-    groups.forEach(function (g) {
-      const m = g.meta;
+    groups.forEach(function (g, gi) {
+      const m = g.meta, live = g.live;
+      let src;
+      if (live && live.pages) src = escapeHtml(tr('sourceLive'));
+      else if (live) src = escapeHtml(tr('sourceLiveFailed')) + (live.error ? ' — ' + escapeHtml(live.error) : '');
+      else src = escapeHtml(m.sourcePath === 'data.js' ? tr('sourceData') : tr('sourceWalked'));
+      let age;
+      if (live && live.walking) age = '<dt>' + escapeHtml(tr('walkedLabel')) + '</dt><dd>' + escapeHtml(tr('walking')) + '</dd>';
+      else if (live && live.pages) {
+        const newest = g.pages.reduce(function (a, p) { return Math.max(a, p.mtime); }, 0);
+        age = '<dt>' + escapeHtml(tr('walkedLabel')) + '</dt><dd>' + escapeHtml(fmtDate(newest)) + ' · ' + daysAgoText(newest) + '</dd>';
+      } else age = '<dt>' + escapeHtml(tr('builtLabel')) + '</dt><dd>' + escapeHtml(fmtDate(m.dataMtime)) + ' · ' + daysAgoText(m.dataMtime) + '</dd>';
+      let acts = '';
+      if (CAN_LIVE) { // plan §7: the live UI is strictly additive — nothing here exists without the API
+        const abtn = function (act, label, title) {
+          return '<button type="button" class="linklike liveact" data-act="' + act + '" data-i="' + gi + '"'
+            + (title ? ' title="' + escapeHtml(title) + '"' : '') + '>' + escapeHtml(label) + '</button>';
+        };
+        acts = live
+          ? abtn('rewalk', '↻', tr('rewalkTitle')) + abtn('forget', tr('forget'), tr('forgetTitle'))
+          : abtn('pick', tr('pickFolder'));
+      }
       html += '<div class="wstatus"><h3>' + escapeHtml(m.name)
-        + (staleOf(m) ? ' <span class="warnmark" title="' + escapeHtml(tr('staleTitle').replace('%1', staleAfterDays)) + '">⚠</span>' : '')
+        + (staleOf(g) ? ' <span class="warnmark" title="' + escapeHtml(tr('staleTitle').replace('%1', staleAfterDays)) + '">⚠</span>' : '')
         + '</h3><dl class="statusgrid">'
         + '<dt>' + escapeHtml(tr('pathLabel')) + '</dt><dd>' + escapeHtml(m.path) + '</dd>'
-        + '<dt>' + escapeHtml(tr('sourceLabel')) + '</dt><dd>' + escapeHtml(m.sourcePath === 'data.js' ? tr('sourceData') : tr('sourceWalked')) + '</dd>'
-        + '<dt>' + escapeHtml(tr('builtLabel')) + '</dt><dd>' + escapeHtml(fmtDate(m.dataMtime)) + ' · ' + daysAgoText(m.dataMtime) + '</dd>'
-        + '</dl></div>';
+        + '<dt>' + escapeHtml(tr('sourceLabel')) + '</dt><dd>' + src + '</dd>'
+        + age
+        + '</dl>'
+        + (acts ? '<div class="liveacts">' + acts + '</div>' : '')
+        + '</div>';
     });
+    if (CAN_LIVE && groups.some(function (g) { return g.live; })) {
+      html += '<div class="liveacts"><button type="button" class="linklike" data-act="rewalkall">↻ ' + escapeHtml(tr('rewalkAll')) + '</button></div>';
+    }
     el('modalBody').innerHTML = html;
   }
   function openModal() { el('modal').classList.remove('hidden'); el('modalClose').focus(); }
   function closeModal() { el('modal').classList.add('hidden'); }
+
+  // ---------- live folders (File System Access API — Chromium/Edge only; plan §7) ----------
+  // Strictly additive: every entry point checks CAN_LIVE, so Firefox/Safari never see a button.
+  // Read-only throughout (mode 'read'): this tool never writes to the wikis (AGENTS.md).
+  const CAN_LIVE = typeof showDirectoryPicker === 'function';
+  const IDB = { // handle persistence, pattern copied [bare-metal-markdown-wiki/app.js:1854]; DB name = repo name, record key = wiki name (plan §7).
+    db: null,   // under file:// one IndexedDB is shared machine-wide: two copies of this tool with same-named wikis share handles — fine, noted in README.
+    open() {
+      if (this.db) return Promise.resolve(this.db);
+      return new Promise(function (res, rej) {
+        const r = indexedDB.open('wiki-of-wikis', 1);
+        r.onupgradeneeded = function () { r.result.createObjectStore('kv'); };
+        r.onsuccess = function () { IDB.db = r.result; res(IDB.db); };
+        r.onerror = function () { rej(r.error); };
+      });
+    },
+    async get(k) { const d = await this.open(); return new Promise(function (res) { const g = d.transaction('kv').objectStore('kv').get(k); g.onsuccess = function () { res(g.result); }; }); },
+    async set(k, v) { const d = await this.open(); const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); },
+    async del(k) { const d = await this.open(); const t = d.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); }
+  };
+  async function kbUnder(h) { // copied, simplified [bare-metal-markdown-wiki/app.js:1942]: the picker points at the wiki folder — articles/ when there is one (the same folder build.sh walks), the folder itself otherwise
+    try { return await h.getDirectoryHandle('articles'); }
+    catch (e) { return h; }
+  }
+  async function walkKb(kb) { // every *.md under the KB folder; slug = path minus .md — the same shape build.sh's articles/ walk emits
+    const out = [];
+    async function rec(dir, prefix) {
+      for await (const e of dir.values()) {
+        if (e.kind === 'directory') { await rec(e, prefix + e.name + '/'); continue; }
+        if (!/\.md$/.test(e.name)) continue;
+        const f = await e.getFile();
+        out.push({ slug: prefix + e.name.slice(0, -3), text: (await f.text()).replace(/\r\n/g, '\n'), mtime: Math.floor(f.lastModified / 1000) });
+      }
+    }
+    await rec(kb, '');
+    return out;
+  }
+  function applyLive(g) { g.pages = (g.live && g.live.pages) ? g.live.pages : g.built; } // the live folder is the truth for its wiki; a failed walk leaves the built entries up
+  function renderAll() { renderChips(); renderResults(); renderModal(); }
+  async function liveWalk(g, h) { // permission → walk → replace this wiki's entries; any failure keeps what is on screen and notes why in the modal (plan §7)
+    const prev = g.live;
+    const st = { handle: h, pages: prev && prev.pages, error: '', walking: true }; // a re-walk failure keeps the last good live pages; a first-pick failure shows the built ones
+    g.live = st;
+    renderAll();
+    try {
+      let perm = await h.queryPermission({ mode: 'read' });
+      if (perm !== 'granted') perm = await h.requestPermission({ mode: 'read' }); // Chrome re-prompts once per wiki per session — inherent to the API, documented
+      if (perm === 'granted') {
+        const kb = await kbUnder(h);
+        st.pages = (await walkKb(kb)).map(function (p) { return mkPage({ wiki: g.meta.name, slug: p.slug, mtime: p.mtime }, p.text); });
+      } else st.error = tr('liveDenied');
+    } catch (e) {
+      st.error = String((e && e.message) || e);
+    }
+    st.walking = false;
+    if (g.live !== st) return; // forgotten or re-picked while walking: drop this result instead of writing over the newer state
+    applyLive(g);
+    renderAll();
+  }
+  async function pickLive(g) {
+    // Chrome only accepts short token-ish ids (≤32 chars), so hash this wiki's name rather than
+    // slug it: the id makes the dialog reopen where this wiki last picked [bare-metal-markdown-wiki/app.js:1949–1952]
+    let hid = 7; for (const ch of g.meta.name) hid = (Math.imul(hid, 31) + ch.charCodeAt(0)) >>> 0;
+    let h;
+    try { h = await showDirectoryPicker({ mode: 'read', id: 'w' + hid.toString(36) }); }
+    catch (e) { return; } // the user cancelled: nothing changes
+    try { await IDB.set(g.meta.name, h); } catch (e) {} // storage refused: the walk still works for this session
+    await liveWalk(g, h);
+  }
+  async function forgetLive(g) {
+    try { await IDB.del(g.meta.name); } catch (e) {}
+    g.live = null;
+    applyLive(g);
+    renderAll();
+  }
+  async function restoreLive() { // plan §7: built results are already painted; now each remembered handle walks in turn, sequentially
+    if (!CAN_LIVE) return;
+    for (const g of groups) {
+      let h;
+      try { h = await IDB.get(g.meta.name); } catch (e) { continue; } // storage unavailable: stay on the built entries
+      if (h) await liveWalk(g, h);
+    }
+  }
 
   // ---------- init ----------
   function init() {
@@ -242,11 +362,26 @@
     el('builtLine').addEventListener('click', openModal);
     el('modalClose').addEventListener('click', closeModal);
     el('modal').addEventListener('click', function (e) { if (e.target === el('modal')) closeModal(); });
+    el('modalBody').addEventListener('click', function (e) { // the live action buttons are re-rendered, so they delegate here
+      const b = e.target.closest('[data-act]');
+      if (!b) return;
+      const act = b.dataset.act;
+      if (act === 'rewalkall') {
+        (async function () { for (const g of groups) if (g.live) await liveWalk(g, g.live.handle); })();
+        return;
+      }
+      const g = groups[+b.dataset.i];
+      if (!g) return;
+      if (act === 'pick') pickLive(g);
+      else if (act === 'rewalk') liveWalk(g, g.live.handle);
+      else if (act === 'forget') forgetLive(g);
+    });
     document.addEventListener('click', function (e) { if (e.target.closest('.warnlink')) openModal(); });
     document.addEventListener('keydown', function (e) {
       if (isSearchShortcut(e, /mac/i.test(navigator.platform || ''))) { e.preventDefault(); el('q').focus(); el('q').select(); }
       else if (e.key === 'Escape' && !el('modal').classList.contains('hidden')) closeModal();
     });
+    if (CAN_LIVE) restoreLive(); // built results are already painted; remembered handles walk in behind them
   }
   init();
 })();
