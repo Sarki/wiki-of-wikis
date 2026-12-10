@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>wiki-of-wikis</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>wiki-of-wikis</h1>
+  <div class="searchrow">
+    <input id="q" type="search" autocomplete="off" spellcheck="false" autofocus>
+    <button id="statusBtn" type="button" class="linklike" aria-haspopup="dialog">ⓘ</button>
+  </div>
+  <div id="chips" class="chips" role="group" aria-label="Wikis"></div>
+  <button id="builtLine" type="button" class="linklike builtline" aria-haspopup="dialog"></button>
+</header>
+<main id="results" aria-live="polite"></main>
+<div id="modal" class="modal hidden">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <h2 id="modalTitle"></h2>
+    <div id="modalBody"></div>
+    <button id="modalClose" type="button"></button>
+  </div>
+</div>
+<script src="wikis.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

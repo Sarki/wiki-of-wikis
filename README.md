@@ -1,0 +1,118 @@
+# wiki-of-wikis
+
+A bare-metal search page spanning your markdown wikis. No server, no network, no runtime
+dependencies — open `index.html` by double-click (or a shortcut) and search everything; clicking
+a result opens that page in that wiki's own `index.html#slug`, in a new tab. Same ethos as
+[bare-metal-markdown-wiki](../bare-metal-markdown-wiki): the tool must never need infrastructure
+to be *used*.
+
+Derived from bare-metal-markdown-wiki (GPLv2) — helpers are copied, not imported. See
+`AGENTS.md` for the working rules and `implementation_plan.md` for the design.
+
+## Quick start
+
+1. Edit **`wikis.js`** — one line per wiki (see *Settings* below).
+2. Run the build: **`./build.sh`** (Linux/macOS) or **`build.bat`** / `build.ps1` (Windows).
+   Manual by design — no watcher, no scheduler. Re-run it whenever the wikis change.
+3. Open **`index.html`**.
+
+The build never touches `wikis.js`; it only writes `data.js` (generated — never hand-edit).
+
+## Settings — `wikis.js`
+
+The single maintenance point. The page loads it directly, so `SEARCH` changes need **no rebuild**.
+
+**Format contract** (the build parses the file line by line, without a JS engine):
+
+- one wiki per line inside the `WIKIS` array, **strict JSON object, double quotes**
+- `"name"` — required, unique: the chip label, and the key live folders would be remembered under
+- `"path"` — required: the wiki **root** — the folder holding its `index.html`, `data.js` and
+  `articles/`. Relative paths resolve against the `wikis.js` folder. The build machine must see
+  every path (that's your workstation; shares must be mounted).
+- `"open"` — optional: overrides the derived `file://` URL. Use it for http(s) hosts or odd
+  layouts. When absent, the build derives `file://…/index.html` from `path` and **prints every
+  derived URL** in its report — eyeball them.
+- comments only on their own lines; no trailing commas
+- a dead path **warns and skips that wiki** — the build carries on with the rest (exit 0).
+  Only a malformed `wikis.js` (syntax, missing/duplicate `name`) is a hard fail.
+
+```js
+window.WIKIS = [
+  {"name": "Ops", "path": "/srv/share/ops-wiki"},
+  {"name": "Projects", "path": "\\\\nas\\projects-wiki", "open": "file://nas/projects-wiki/index.html"}
+];
+window.SEARCH = {
+  "maxResults": 200,      // cap on displayed results ("showing X of Y" note)
+  "staleAfterDays": 30,   // warn when a wiki's snapshot is older than this
+  "warningsEnabled": true // false silences staleness warnings entirely
+};
+```
+
+**Interface language** — optional `window.WIKI_UI` in `wikis.js`, same pattern as the wiki's
+`config.js`: `{ language: 'fr', ui: { key: 'override' }, languages: { fr: {…} } }`. Built-in
+pack: `en` (the fallback). Add a language by adding a pack.
+
+## How it works
+
+```
+wikis.js ──build.sh/build.ps1──▶ data.js ──▶ index.html (wikis.js → data.js → app.js)
+```
+
+Per wiki, the build takes the first source that works:
+
+1. **`<path>/data.js` exists** → fast path: one file read, seconds even on a latency-heavy
+   share. The wiki's own snapshot always wins over `articles/`, even when both exist; the
+   staleness badge makes an old snapshot visible.
+2. **`<path>/articles/` exists** → walk it (`*.md`, slug = path minus `.md`, content base64).
+   Also the fallback for old wikis whose `data.js` won't parse.
+3. Neither → warn + skip.
+
+`data.js` carries `SEARCH_BUILT_AT`, `WIKIS_MTIME` (wikis.js mtime at build — the page flags
+⚠ "edited since build" when wikis.js is newer), per-wiki `WIKIS_META` and the merged
+`PAGES_INDEXED`. Output conventions match the wiki's: build stamp, quoted keys, one entry per
+line — so it parses back with `JSON.parse`.
+
+On the page: substring search (no ranking, no fuzzy — enough at this scale), results grouped by
+wiki with `<mark>` highlighting, chips to toggle wikis, a status modal (ⓘ / the "built at" line /
+every ⚠) with paths, sources, snapshot ages, and ⌘K / Ctrl+K to focus the search.
+
+## Browsers
+
+Build mode works in **Firefox, Safari, Chrome, Edge**. The live-folder overlay from the plan
+(File System Access API, Chromium/Edge only) is **not implemented yet** — the button simply won't
+exist until it is.
+
+## Tests
+
+```sh
+node test-build.js     # build against test-fixtures/, assert data.js — no browser
+node test-search.js    # page behaviour — needs: npm i && npx playwright install chromium
+```
+
+Plain node scripts, no framework, exit non-zero on failure. Tests only ever build against
+`test-fixtures/` and temp dirs — never a real share, never your `wikis.js`.
+
+`build.sh --emit-url '<path>'` prints the derived `file://` URL for a path — the table-test
+hook for the URL deriver.
+
+## Troubleshooting
+
+- **"… is not a directory — skipped"** — the path isn't mounted/visible where the build ran.
+- **"no parseable pages under …"** — no `data.js` and no `articles/` (or both empty/unparseable).
+- **"skipping an entry in data.js that will not parse"** — one corrupt line in that wiki's
+  snapshot; the rest is kept.
+- **"no index.html at … — deep links will fail"** — set `"open"` in `wikis.js` for that wiki.
+- **⚠ on a chip** — that wiki's snapshot is older than `staleAfterDays`. Re-run the wiki's own
+  build, then re-run this one.
+- **"No search index yet"** — `data.js` doesn't exist: run the build.
+
+### Manual checklist (before trusting it on real shares)
+
+- [ ] real shares: SMB/UNC paths, accented and spaced folder names — check the printed derived URLs
+- [ ] `build.ps1` parity: it mirrors `build.sh` but is only exercised on Windows
+- [ ] open `index.html` in Firefox and Safari
+- [ ] build timing on a slow share (fast path should stay seconds)
+
+## License
+
+GPLv2 — matching `bare-metal-markdown-wiki`. See `LICENSE`.

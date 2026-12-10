@@ -1,0 +1,73 @@
+/* wiki-of-wikis — fresh CSS, light/dark via prefers-color-scheme only.
+   Borrows the wiki's visual language loosely (pills, crumbs, <mark>) so the tools feel like siblings. */
+:root {
+  color-scheme: light dark;
+  --bg: #fdfdfc; --fg: #1b1c1e; --dim: #6b6f76; --line: #e2e2dd; --card: #ffffff;
+  --pill: #eeeee9; --pill-on: #1b1c1e; --pill-on-fg: #fdfdfc; --mark: #ffe9a8; --warn: #b45309;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #17181a; --fg: #e8e8e6; --dim: #9a9da3; --line: #2c2d30; --card: #1f2023;
+    --pill: #2a2b2e; --pill-on: #e8e8e6; --pill-on-fg: #17181a; --mark: #7a5e00; --warn: #fbbf24;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0 auto; padding: 1.5rem 1rem 3rem; max-width: 52rem;
+  background: var(--bg); color: var(--fg);
+  font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+h1 { font-size: 1.15rem; margin: 0 0 .75rem; letter-spacing: .02em; }
+.searchrow { display: flex; gap: .5rem; align-items: center; }
+#q {
+  flex: 1; padding: .55rem .75rem; font: inherit; color: inherit;
+  background: var(--card); border: 1px solid var(--line); border-radius: .5rem;
+}
+#q:focus-visible { outline: 2px solid var(--dim); outline-offset: 1px; }
+.linklike {
+  background: none; border: none; padding: .2rem; font: inherit; color: var(--dim);
+  cursor: pointer; border-radius: .3rem;
+}
+.linklike:hover { color: var(--fg); }
+.builtline { display: block; margin: .5rem 0 0; font-size: .8rem; }
+.chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .75rem 0 0; }
+.chip {
+  padding: .25rem .7rem; font: inherit; font-size: .85rem; cursor: pointer;
+  color: var(--fg); background: var(--pill); border: 1px solid var(--line); border-radius: 999px;
+}
+.chip[aria-pressed="true"] { background: var(--pill); }
+.chip[aria-pressed="false"] { opacity: .45; text-decoration: line-through; }
+.chip .count { color: var(--dim); font-size: .75rem; }
+.warnmark, .warnlink { color: var(--warn); }
+.warnlink { background: none; border: none; font: inherit; cursor: pointer; padding: 0 .1rem; }
+main { margin-top: 1.25rem; }
+.hint, .note { color: var(--dim); font-size: .9rem; }
+.group { margin-bottom: 1.25rem; }
+.group h2 {
+  font-size: .85rem; text-transform: uppercase; letter-spacing: .06em; color: var(--dim);
+  border-bottom: 1px solid var(--line); padding-bottom: .3rem; margin: 0 0 .5rem;
+}
+.hit {
+  display: block; padding: .45rem .6rem; margin: 0 0 .3rem; text-decoration: none; color: inherit;
+  background: var(--card); border: 1px solid var(--line); border-radius: .5rem;
+}
+.hit:hover { border-color: var(--dim); }
+.crumb { display: block; font-weight: 600; }
+.snip { display: block; color: var(--dim); font-size: .85rem; overflow-wrap: anywhere; }
+mark { background: var(--mark); color: inherit; border-radius: .15rem; padding: 0 .1rem; }
+.modal {
+  position: fixed; inset: 0; background: rgba(0, 0, 0, .45);
+  display: flex; align-items: flex-start; justify-content: center; padding: 8vh 1rem;
+}
+.modal.hidden { display: none; }
+.modal-box {
+  background: var(--bg); border: 1px solid var(--line); border-radius: .6rem;
+  padding: 1rem 1.25rem 1.25rem; max-width: 34rem; width: 100%; max-height: 80vh; overflow: auto;
+}
+.modal-box h2 { font-size: 1rem; margin: 0 0 .75rem; }
+.wstatus { margin-top: .9rem; }
+.wstatus h3 { font-size: .9rem; margin: 0 0 .25rem; }
+.statusgrid { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .9rem; margin: 0; font-size: .85rem; }
+.statusgrid dt { color: var(--dim); }
+.statusgrid dd { margin: 0; overflow-wrap: anywhere; }
+#modalClose { margin-top: 1rem; padding: .35rem .9rem; font: inherit; cursor: pointer; border-radius: .4rem; border: 1px solid var(--line); background: var(--card); color: inherit; }
