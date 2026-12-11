@@ -516,7 +516,12 @@
     el('builtLine').addEventListener('click', openModal);
     el('modalClose').addEventListener('click', closeModal);
     el('modal').addEventListener('click', function (e) { if (e.target === el('modal')) closeModal(); });
-    el('liveBtn').addEventListener('click', function () { // on: scan now (and re-ask permission); off: stop the focus re-scans
+    el('liveBtn').addEventListener('click', async function () { // on: scan now (and re-ask permission); off: stop the focus re-scans
+      if (liveOn && needPerm) { // the modal promises a click grants the write — toggling off instead would break that promise
+        await liveGo(true);
+        if (needPerm) { liveOn = false; liveStore(false); writeErr = ''; needPerm = false; applyLiveBtn(); renderAll(); } // the ask was refused: fall back to off, so the next click starts fresh instead of prompting forever
+        return;
+      }
       liveOn = !liveOn;
       liveStore(liveOn);
       writeErr = ''; needPerm = '';

@@ -343,6 +343,32 @@ test('live: a denied write keeps the in-memory refresh and the modal says why', 
   assert.ok((await page.textContent('#modalBody')).includes('write permission needed'), 'modal asks for the gesture');
 });
 
+test('live: a fresh session where Chrome knows the folder but the write permission reset — the click the modal promises re-asks and writes, it does not toggle off', {
+  extraWikis: [{ name: 'PermP', text: 'permgranted page\n' }], fsa: { perms: { query: 'prompt', request: 'granted' } },
+}, async function (page, dir) {
+  fs.writeFileSync(path.join(dir, 'wikis-PermP', 'data.js'), liveDataJs(Math.floor(Date.now() / 1000) + 86400, 'PermFresh', 'permgranted page\n'));
+  await page.click('#liveBtn'); // session 1: pick the folder once, grant, write — Chrome now knows the folder
+  await page.waitForFunction(() => (window.__writes || []).length > 0);
+  await page.addInitScript(function () { try { localStorage.setItem('wow-live', '1'); } catch (e) {} }); // added after the runner's remove-wow-live script, so it wins on the next navigation
+  await page.reload(); // session 2: the handle survives in IndexedDB, but the write permission is back to prompt
+  await page.waitForFunction(() => document.getElementById('modalBody').textContent.includes('write permission needed')); // the load scan stalled without a gesture — the trap the modal warns about
+  assert.ok(await page.evaluate(() => document.getElementById('liveBtn').classList.contains('on')), 'live is on');
+  await page.click('#liveBtn'); // the click the modal promises: it re-asks
+  await page.waitForFunction(() => (window.__writes || []).length > 0);
+  assert.ok(await page.evaluate(() => document.getElementById('liveBtn').classList.contains('on')), 'and it stayed on — the click asked, it did not toggle off');
+});
+
+test('live: refusing the ask falls back to off — no endless prompting', {
+  extraWikis: [{ name: 'PermD', text: 'permdenied page\n' }], fsa: { perms: { query: 'denied', request: 'denied' } },
+}, async function (page, dir) {
+  fs.writeFileSync(path.join(dir, 'wikis-PermD', 'data.js'), liveDataJs(Math.floor(Date.now() / 1000) + 86400, 'PermDen', 'permdenied page\n'));
+  await page.click('#liveBtn'); // on: pick, ask — refused
+  await page.waitForFunction(() => document.getElementById('modalBody').textContent.includes('write permission needed'));
+  await page.click('#liveBtn'); // the modal's promise, answered with a refusal
+  await page.waitForFunction(() => !document.getElementById('liveBtn').classList.contains('on'));
+  assert.equal(await page.evaluate(() => localStorage.getItem('wow-live')), '0', 'live is off again — the next click starts fresh');
+});
+
 test('results: the snippet shows the line before and after the match', {
   extraWikis: [{ name: 'Ctx', text: 'first line above\nthe router lives here\nlast line below\n' }],
 }, async function (page) {
