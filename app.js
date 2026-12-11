@@ -419,12 +419,12 @@
   async function writeIndex(h) { // serialize the merged index and write <tool folder>/search-index.js — writeSnapshot's shape [bare-metal-markdown-wiki/app.js:1075]
     let wikisMtime = window.WIKIS_MTIME || Math.floor(Date.now() / 1000);
     try { wikisMtime = Math.floor((await (await h.getFileHandle('wikis.js')).getFile()).lastModified / 1000); } catch (e) {} // keep the loaded value when wikis.js is unreadable
+    groups.forEach(function (g) { // the baseline the file is about to record — advance BEFORE serializing: a file that keeps the stale dataMtime re-dirties and rewrites on every reload
+      if (g.liveStamp > (g.meta.dataMtime || 0)) { g.meta.dataMtime = g.liveStamp; g.meta.pages = g.pages.length; }
+    });
     const w = await (await h.getFileHandle('search-index.js', { create: true })).createWritable();
     await w.write(serializeIndex(wikisMtime));
     await w.close();
-    groups.forEach(function (g) { // what we just wrote is the new baseline
-      if (g.liveStamp > (g.meta.dataMtime || 0)) { g.meta.dataMtime = g.liveStamp; g.meta.pages = g.pages.length; }
-    });
     writeAt = Math.floor(Date.now() / 1000);
     window.SEARCH_BUILT_AT = writeAt; window.WIKIS_MTIME = wikisMtime;
     el('builtLine').textContent = tr('builtAt') + ': ' + fmtDate(writeAt);

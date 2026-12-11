@@ -369,6 +369,19 @@ test('live: refusing the ask falls back to off — no endless prompting', {
   assert.equal(await page.evaluate(() => localStorage.getItem('wow-live')), '0', 'live is off again — the next click starts fresh');
 });
 
+test('live: the written index records the stamp the scan used — a stale dataMtime re-dirties and rewrites on every reload', {
+  extraWikis: [{ name: 'LoopP', text: 'loop page\n' }], fsa: {},
+}, async function (page, dir) {
+  const stamp = Math.floor(Date.now() / 1000) + 86400;
+  fs.writeFileSync(path.join(dir, 'wikis-LoopP', 'data.js'), liveDataJs(stamp, 'LoopFresh', 'loop page\n')); // newer than the seed makePage built the index from (now−86400)
+  await page.click('#liveBtn');
+  await page.waitForFunction(() => (window.__writes || []).length > 0);
+  const written = await page.evaluate(() => (window.__writes || [])[0]);
+  const m = /"name":"LoopP".*?"dataMtime":(\d+)/.exec(written);
+  assert.ok(m, 'meta line for LoopP found');
+  assert.equal(Number(m[1]), stamp, 'the file carries the scan stamp, not the stale one it was built with');
+});
+
 test('results: the snippet shows the line before and after the match', {
   extraWikis: [{ name: 'Ctx', text: 'first line above\nthe router lives here\nlast line below\n' }],
 }, async function (page) {
