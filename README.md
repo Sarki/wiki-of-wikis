@@ -8,6 +8,9 @@ to be *used*.
 
 Derived from bare-metal-markdown-wiki (GPLv2) — helpers are copied, not imported.
 
+**[LIMITS.md](LIMITS.md)** maps the boundaries — what it will never do, the browser/matrix, the
+scale limits and their tripwire, and where it's a good or bad fit.
+
 ## Quick start
 
 1. Copy **`wikis.js.example`** to **`wikis.js`** and edit it — one line per wiki (see *Settings*
