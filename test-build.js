@@ -103,6 +103,24 @@ test('URL derivation: nasty paths -> expected file:// URLs', () => {
   assert.notEqual(run(['--emit-url', 'relative/path']).status, 0, 'a relative path has nothing sane to derive');
 });
 
+test('URL derivation port (app.js, used by live bootstrap) matches build.sh --emit-url', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'app.js'), 'utf8');
+  const g = /function urlencode\(s\) \{[\s\S]*?\n  \}\n/.exec(src);
+  const d = /function deriveFileUrl\(p\) \{[\s\S]*?\n  \}\n/.exec(src);
+  assert.ok(g && d, 'both functions found in app.js');
+  const api = new Function(g[0] + d[0] + '\nreturn { urlencode: urlencode, deriveFileUrl: deriveFileUrl };')();
+  const table = [
+    ['/srv/my wiki', 'file:///srv/my%20wiki/index.html'],
+    ['C:\\foo bar\\wiki', 'file:///C:/foo%20bar/wiki/index.html'],
+    ['\\\\nas\\projects-wiki', 'file://nas/projects-wiki/index.html'],
+    ['/srv/café-wiki', 'file:///srv/caf%C3%A9-wiki/index.html'],
+    ['/srv/a#b?c%d', 'file:///srv/a%23b%3Fc%25d/index.html'],
+    ['C:/already/slashed', 'file:///C:/already/slashed/index.html'],
+  ];
+  for (const [inp, want] of table) assert.equal(api.deriveFileUrl(inp), want, 'input: ' + inp);
+  assert.equal(api.deriveFileUrl('relative/path'), null, 'relative: nothing sane to derive');
+});
+
 // ---------- wikis.js hard fails (plan §4 table) ----------
 test('wikis.js: duplicate name is a hard fail naming it', () => {
   const dir = tmp();

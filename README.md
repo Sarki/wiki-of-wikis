@@ -52,6 +52,13 @@ window.SITE = {
 };
 ```
 
+**Windows shared folders:** a mapped drive (`"path": "Z:\\wikis\\ops-wiki"`) or a UNC name
+(`"path": "\\\\server\\shares\\ops-wiki"`). This file is JSON, so **every backslash is doubled**;
+a UNC root needs four (`\\server\…` written as `\\\\server\\…`). The build derives the deep-link
+URL from `path` (`file://server/shares/ops-wiki/index.html`) and prints it — if a share confuses
+the derivation, pin it yourself with `"open"`. The share must be visible to the build machine
+(mapped or reachable by name); a dead path warns and skips, it never kills the build.
+
 **Interface language** — built-in packs: **en** (fallback, the authoritative key list) and
 **fr** (fr is used automatically when the browser speaks French — no setup). Beyond that,
 optional `window.WIKI_UI` in `wikis.js`, same pattern as the wiki's `config.js`:
@@ -108,7 +115,12 @@ hidden and everything else works as usual.
 ## Live mode (Chromium/Edge)
 
 The build's `search-index.js` is a snapshot — it goes stale the moment someone rebuilds a wiki.
-On Chromium/Edge the **live** button keeps it fresh on its own:
+On Chromium/Edge the **live** button keeps it fresh on its own — and can even **create it from
+scratch**: with no `search-index.js` at all (a fresh clone, or a restricted machine where no
+build script may run), press **live**, pick the tool's folder once, and the page builds the
+merged index itself from every wiki's `data.js` (read over `<script>` tags) and writes
+`search-index.js` — no shell, no PowerShell, no node. Wikis without a readable `data.js` are
+skipped, exactly like a scan of an existing index.
 
 1. Press **live** (next to the search box). The button wears a **green pill** while the mode
    runs — press it again to leave: the pill goes away and the checks stop. The first time, pick

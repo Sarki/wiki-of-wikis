@@ -101,6 +101,7 @@
         close: 'Close',
         themeTitle: 'Theme: %1 (click for %2)', themeSystem: 'System', themeLight: 'Light', themeDark: 'Dark', // strings as in bare-metal-markdown-wiki/app.js:118
         noIndex: 'No search index yet — run the build (build.sh or build.bat), then reload this page.',
+        noIndexLive: 'No search index yet — press live to build it from the wikis\' own data.js (Chromium), or run the build (build.sh / build.bat) and reload.',
       },
       // fr: placeholder/theme/noResults copied verbatim from the wiki's fr pack [bare-metal-markdown-wiki/app.js, GPLv2];
       // the rest translated 2026-12-10. To add another language: copy the en key list below, translate the
@@ -142,6 +143,7 @@
         close: 'Fermer',
         themeTitle: 'Thème : %1 (cliquer pour %2)', themeSystem: 'Système', themeLight: 'Clair', themeDark: 'Sombre', // [bare-metal-markdown-wiki/app.js fr.theme*]
         noIndex: 'Pas encore d\'index de recherche — lancez la build (build.sh ou build.bat), puis rechargez cette page.',
+        noIndexLive: 'Pas encore d\'index de recherche — appuyez sur direct pour le construire depuis le data.js de chaque wiki (Chromium), ou lancez la build (build.sh / build.bat) puis rechargez.',
       },
     };
   }
@@ -169,6 +171,26 @@
   // ---------- index ----------
   // search-index.js arrives via script tag: WIKIS_META + PAGES_INDEXED are already parsed arrays.
   // Title/H1/stem fallback + haystack/plain building adapt buildIndex [bare-metal-markdown-wiki/app.js:296].
+  const HERE = decodeURIComponent(location.pathname).replace(/[^/]*$/, ''); // this page's folder, in real bytes — relative wikis.js paths resolve against it, like build.sh does
+  function urlencode(s) { // port of build.sh's urlencode [build.sh:19]: % first, then every byte outside 0x21–0x7E except # and ? stay literal — the two are escaped on purpose
+    s = s.replace(/%/g, '%25');
+    const bytes = unescape(encodeURIComponent(s)); // UTF-8 bytes, surrogate pairs included
+    let out = '';
+    for (let i = 0; i < bytes.length; i++) {
+      const b = bytes.charCodeAt(i);
+      if (b >= 0x21 && b <= 0x7e && b !== 0x23 && b !== 0x3f) out += String.fromCharCode(b);
+      else out += '%' + b.toString(16).toUpperCase().padStart(2, '0');
+    }
+    return out;
+  }
+  function deriveFileUrl(p) { // port of build.sh's derive_file_url [build.sh:34]: UNC \\host\share -> file://host/share; C:\foo -> file:///C:/foo; /srv -> file:///srv
+    let prefix;
+    if (/^\\\\/.test(p)) { prefix = 'file://'; p = p.replace(/\\/g, '/').replace(/^\/+/, ''); }
+    else if (/^[A-Za-z]:[\\/]/.test(p)) { prefix = 'file://'; p = '/' + p.charAt(0) + ':' + p.slice(2).replace(/\\/g, '/'); }
+    else if (p.charAt(0) === '/') prefix = 'file://';
+    else return null; // relative: the caller resolved it against HERE first
+    return prefix + urlencode(p) + '/index.html';
+  }
   const META = window.WIKIS_META || [];
   function mkPage(p, text) { // one indexed page from {wiki, slug, mtime} + markdown text — title/H1/stem fallback + haystack/plain, the buildIndex logic [bare-metal-markdown-wiki/app.js:296]. Built and live pages go through the same door.
     const fm = parseFrontmatter(text);
@@ -184,9 +206,12 @@
     };
   }
   const PAGES = (window.PAGES_INDEXED || []).map(function (p) { return mkPage(p, b64toUtf8(p.content)); });
-  const groups = META.map(function (m) {
+  const groups = META.length ? META.map(function (m) {
     const built = PAGES.filter(function (p) { return p.wiki === m.name; });
     return { meta: m, pages: built, on: true, liveStamp: 0 }; // liveStamp: stamp of the data.js a live scan used, 0 = never refreshed
+  }) : (window.WIKIS || []).map(function (w) { // bootstrap: no search-index.js yet — live mode fills these from each wiki's own data.js and writes the file (plan §14)
+    const abs = /^[A-Za-z]:[\\/]|^\\\\|^\//.test(w.path) ? w.path : HERE + w.path;
+    return { meta: { name: w.name, path: w.path, open: w.open || deriveFileUrl(abs), sourcePath: '', dataMtime: 0, pages: 0 }, pages: [], on: true, liveStamp: 0 };
   });
 
   const el = function (id) { return document.getElementById(id); };
@@ -340,10 +365,13 @@
       const root = /index\.html$/.test(g.meta.open) ? g.meta.open.slice(0, -10) : null; // the wiki root = its open URL minus "index.html" (the build derived it; anything else is skipped)
       if (!root) continue;
       const wd = await readWikiScript(root + 'data.js');
+      if (wd) g.meta.sourcePath = 'data.js'; // what the modal's source line reports; bootstrap groups start empty
       if (wd && wd.stamp > (g.meta.dataMtime || 0)) {
-        g.pages = wd.pages.map(function (p) { return mkPage({ wiki: g.meta.name, slug: p.slug, mtime: p.mtime }, b64toUtf8(p.content)); });
-        g.liveStamp = wd.stamp;
-        dirty = true;
+        const pages = [];
+        wd.pages.forEach(function (p) { // per-entry skip-on-fail, the build's contract: one bad base64 entry must not kill the wiki (or the scan)
+          try { pages.push(mkPage({ wiki: g.meta.name, slug: p.slug, mtime: p.mtime }, b64toUtf8(p.content))); } catch (e) {}
+        });
+        if (pages.length) { g.pages = pages; g.liveStamp = wd.stamp; dirty = true; }
       }
     }
     renderAll();
@@ -502,9 +530,9 @@
       else if (e.key === 'Escape' && !el('modal').classList.contains('hidden')) closeModal();
     });
     window.addEventListener('focus', function () { if (CAN_LIVE && liveOn) liveGo(false); }); // re-check the wikis when the tab regains focus — the wiki's refreshLive-on-focus [bare-metal-markdown-wiki/app.js:2409]
-    if (window.PAGES_INDEXED === undefined && window.WIKIS_META === undefined) { // fresh clone: nothing built yet — every button above stays live, the hint says what to do
-      el('results').innerHTML = '<p class="hint">' + escapeHtml(tr('noIndex')) + '</p>';
-      el('q').disabled = true;
+    if (window.PAGES_INDEXED === undefined && window.WIKIS_META === undefined) { // fresh clone: nothing built yet — every button above stays live
+      el('results').innerHTML = '<p class="hint">' + escapeHtml(tr(CAN_LIVE ? 'noIndexLive' : 'noIndex')) + '</p>';
+      if (!CAN_LIVE) el('q').disabled = true; // with the API the search wakes up once live mode has bootstrapped the index
       return;
     }
     renderChips(); renderResults(); renderModal();

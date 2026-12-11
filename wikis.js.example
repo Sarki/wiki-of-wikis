@@ -14,6 +14,8 @@ window.WIKIS = [
    {"name": "wiki one", "path": "/path/to/your/first-wiki"},
    {"name": "wiki two", "path": "/path/to/your/second-wiki"}
    // {"name": "Ops", "path": "/srv/share/ops-wiki"},
+   // Windows: mapped drive or UNC share — JSON doubles every backslash (UNC root = four):
+   // {"name": "Ops", "path": "Z:\\wikis\\ops-wiki"},
    // {"name": "Projects", "path": "\\\\nas\\projects-wiki", "open": "file://nas/projects-wiki/index.html"}
 ];
 window.SEARCH = {

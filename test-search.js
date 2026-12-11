@@ -413,6 +413,18 @@ test('the ✕ clear button shows with text in any browser, and clears + refocuse
   assert.equal(await page.evaluate(() => document.activeElement.id), 'q', 'focus returned to the input');
 });
 
+test('bootstrap: with no search-index.js, live mode builds and writes it from the wikis\' data.js', { noData: true, fsa: {}, extraWikis: [{ name: 'Boot', text: 'bootstrapped page text\n' }] }, async function (page, dir) {
+  fs.writeFileSync(path.join(dir, 'wikis-Boot', 'data.js'), liveDataJs(Math.floor(Date.now() / 1000) + 86400, 'BootPage', 'bootstrapped page text\n'));
+  assert.ok((await page.textContent('#results')).includes('press live'), 'the hint points at live while there is no index');
+  await page.click('#liveBtn');
+  await page.waitForFunction(() => (window.__writes || []).length > 0);
+  const written = await page.evaluate(() => (window.__writes || [])[0]);
+  assert.ok(written.includes(Buffer.from('# BootPage\nbootstrapped page text\n').toString('base64')), 'the bootstrap wrote the fresh page: ' + written.slice(0, 200));
+  assert.ok(written.includes('"name":"Boot"'), 'the meta carries the wiki');
+  await typeUntilHit(page, 'bootstrapped'); // the in-memory index works right after the write, no reload needed
+  assert.ok((await page.locator('.hit').count()) >= 1, 'the bootstrapped page is searchable');
+});
+
 // ---------- SITE: name + logo ----------
 
 test('SITE: name and logo personalize the page', { site: { name: 'Acme Wikis', logo: 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg"/%3E' } }, async function (page) {
