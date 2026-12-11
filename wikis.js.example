@@ -1,6 +1,6 @@
 /* wikis.js — yours: the wikis to search, and the search settings. The build never touches this
    file. Copy this template to wikis.js (wikis.js is gitignored — your paths stay on your machine),
-   edit it, then re-run the build (build.sh / build.bat / build.ps1).
+   edit it, then re-run the build (build.sh / build.bat).
 
    Format contract (the build parses this file line by line, without a JS engine):
    - one wiki per line inside the WIKIS array, strict JSON object, double quotes

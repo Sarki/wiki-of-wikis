@@ -12,7 +12,8 @@ Derived from bare-metal-markdown-wiki (GPLv2) — helpers are copied, not import
 
 1. Copy **`wikis.js.example`** to **`wikis.js`** and edit it — one line per wiki (see *Settings*
    below). `wikis.js` is gitignored on purpose: your real paths stay on your machine.
-2. Run the build: **`./build.sh`** (Linux/macOS) or **`build.bat`** / `build.ps1` (Windows).
+2. Run the build: **`./build.sh`** (Linux/macOS) or **`build.bat`** (Windows — runs `build.js`
+   via cscript, no PowerShell needed).
    Manual by design — no watcher, no scheduler. Re-run it whenever the wikis change.
 3. Open **`index.html`**.
 
@@ -74,7 +75,7 @@ keys fall back to `en`.
 ## How it works
 
 ```
-wikis.js ──build.sh/build.ps1──▶ search-index.js ──▶ index.html (wikis.js → search-index.js → app.js)
+wikis.js ──build.sh/build.js──▶ search-index.js ──▶ index.html (wikis.js → search-index.js → app.js)
 ```
 
 Per wiki, the build takes the first source that works:
@@ -172,7 +173,8 @@ hook for the URL deriver.
 ### Manual checklist (before trusting it on real shares)
 
 - [ ] real shares: SMB/UNC paths, accented and spaced folder names — check the printed derived URLs
-- [ ] `build.ps1` parity: it mirrors `build.sh` but is only exercised on Windows
+- [ ] `build.js` parity: it mirrors `build.sh` (cscript/JScript — no PowerShell) but is only
+      exercised on Windows
 - [ ] open `index.html` in Firefox and Safari
 - [ ] live mode (Chromium/Edge): press **live**, pick the tool's folder once, rebuild a wiki,
       confirm the refresh and the `search-index.js` write-back; reload and confirm it sticks

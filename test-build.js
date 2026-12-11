@@ -121,6 +121,40 @@ test('URL derivation port (app.js, used by live bootstrap) matches build.sh --em
   assert.equal(api.deriveFileUrl('relative/path'), null, 'relative: nothing sane to derive');
 });
 
+test('build.js (cscript builder) pure functions match build.sh semantics', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'build.js'), 'utf8');
+  const grab = function (name) {
+    const m = new RegExp('function ' + name + '\\([\\s\\S]*?\\n\\}\\n').exec(src);
+    assert.ok(m, name + ' found in build.js');
+    return m[0];
+  };
+  const api = new Function(['json_str', 'urlencode', 'deriveFileUrl', 'b64', 'rawField', 'parseEntryLine'].map(grab).join('\n')
+    + '\nreturn { json_str: json_str, urlencode: urlencode, deriveFileUrl: deriveFileUrl, b64: b64, rawField: rawField, parseEntryLine: parseEntryLine };')();
+  // URL derivation — byte-transparent convention: non-ASCII arrives as its UTF-8 bytes (latin-1 chars), like build.sh under LC_ALL=C
+  const urlTable = [
+    ['/srv/my wiki', 'file:///srv/my%20wiki/index.html'],
+    ['C:\\foo bar\\wiki', 'file:///C:/foo%20bar/wiki/index.html'],
+    ['\\\\nas\\projects-wiki', 'file://nas/projects-wiki/index.html'],
+    ['/srv/caf\u00C3\u00A9-wiki', 'file:///srv/caf%C3%A9-wiki/index.html'],
+    ['/srv/a#b?c%d', 'file:///srv/a%23b%3Fc%25d/index.html'],
+    ['C:/already/slashed', 'file:///C:/already/slashed/index.html'],
+  ];
+  for (const [inp, want] of urlTable) assert.equal(api.deriveFileUrl(inp), want, 'input: ' + inp);
+  assert.equal(api.deriveFileUrl('relative/path'), null, 'relative: nothing sane to derive');
+  // base64 against node's own encoder, over every byte value and past the 8191 wall
+  const latin1 = Array.from({ length: 256 }, (_, i) => String.fromCharCode(i)).join('');
+  for (const s of ['', 'x', 'foo', latin1, new Array(20001).join('y'), 'a\0b']) assert.equal(api.b64(s), Buffer.from(s, 'latin1').toString('base64'), 'b64, length ' + s.length);
+  // json_str: escapes backslash, quote, CR/LF; everything else (non-ASCII bytes included) passes through
+  assert.equal(api.json_str('a\\b"c\nd\re'), '"a\\\\b\\"c\\nd\\re"');
+  assert.equal(api.json_str('\u00E9'), '"\u00E9"');
+  // wikis.js entry fields + data.js entry surgery
+  assert.equal(api.rawField('  {"name": "X", "path": "./y"}', 'name'), 'X');
+  assert.equal(api.rawField('  {"name": "X", "path": "./y"}', 'open'), null);
+  assert.deepEqual(api.parseEntryLine('  {"slug":"Page One","mtime":1796130235,"content":"QSBIaGVsbG8="}'), { slug: 'Page One', mt: '1796130235', content: 'QSBIaGVsbG8=' });
+  assert.equal(api.parseEntryLine('window.PAGES_BUNDLED=['), null, 'no marker: not an entry line');
+  assert.equal(api.parseEntryLine('{"slug":"X","mtime":1}').content, '{', 'no content marker: whole line up to the first quote, like build.sh');
+});
+
 // ---------- wikis.js hard fails (plan §4 table) ----------
 test('wikis.js: duplicate name is a hard fail naming it', () => {
   const dir = tmp();
